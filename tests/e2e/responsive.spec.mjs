@@ -44,7 +44,7 @@ test('responsive / zoom / theme / language sweep', async ({ page, browserName })
   const issues = []; let n = 0;
   for (const [name, url] of PAGES) {
     for (let c = 0; c < CASES; c++) {
-      const w = Math.round(320 + Math.pow(rnd(), 1.6) * 3120), h = Math.round(560 + rnd() * 1000), zoom = pick([0.5, 0.75, 1, 1, 1.25, 1.5, 2]), theme = pick(['light', 'dark']), lang = pick(['en', 'en', 'hi', 'mr']), big = rnd() < 0.2;
+      const w = Math.round(320 + Math.pow(rnd(), 1.6) * 3120), h = Math.round(560 + rnd() * 1000), zoom = pick([0.5, 0.75, 1, 1, 1.25, 1.5, 2]), theme = 'light', lang = pick(['en', 'en', 'hi', 'mr']), big = rnd() < 0.2;
       const eff = Math.max(240, Math.round(w / zoom));
       await page.setViewportSize({ width: eff, height: Math.round(h / zoom) });
       const asBuyer = name === 'buyer', asAdmin = name === 'admin';

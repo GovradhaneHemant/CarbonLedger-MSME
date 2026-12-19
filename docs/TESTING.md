@@ -61,3 +61,23 @@ All automated tests, cross-browser E2E journeys, randomized responsive/zoom/them
 - Removed focus outline ring around `<main id="view">` after programmatic focus.
 - Fixed `tools/server.mjs` guard when piped via stdin (`process.argv[1]`).
 - Updated `docs/METHODOLOGY.md` and `js/data/emission_factors.json` with CEA v22.0 / v21.0 / v20.0 and IPCC 2006 / UK DESNZ comparisons.
+
+---
+
+## 6. Phase 2 — Firebase Auth + Cloud Firestore + Hosting Verification
+- **Firestore Security Rules (`npm run test:rules`):** **9 / 9 passing** on the local Firestore Emulator (`unauth`, `unverified`, anti-admin self-escalation, append-only `editLog`, outsider block, buyer isolation, owner vs accountant limits, admin-only factors, immutable document hashes).
+- **Full Firebase Adapter E2E (`tests/firebase-e2e.mjs` via Auth + Firestore Emulators):** **7 / 7 flows passing** with zero console/page errors:
+  1. Register owner → real verification `oobLink` + ID token refresh → onboarding
+  2. Upload real PDF → edit `kWh` → append-only `editLog`
+  3. Load 25 sample files → Dashboard matches hand calculations (`544.56 tCO₂e`)
+  4. Simulator toggles + checklist
+  5. Passport PDF/JSON + public `verify.html` `MATCH` / `NO MATCH`
+  6. Two-user Buyer ↔ Supplier linking, passport sharing, CSV export
+  7. Admin creates factor `2027.1` (`grid = 0.8`) → owner Scope 2 recomputes (`390.38 tCO₂e`)
+- **Bugs caught & fixed by Firebase Emulator E2E:**
+  - `firebaseAdapter.js`: forced `getIdToken(true)` after `u.reload()` inside `verifyEmail()` so Firestore rules immediately see `email_verified == true`.
+  - `firebaseAdapter.js`: added recursive `clean()` to strip `undefined` fields before Firestore writes.
+  - `firebaseAdapter.js`: persisted `?emulator=1` in `sessionStorage` across internal route navigation.
+  - `firestore.rules` + `firestore.indexes.json`: added top-level `collectionGroup` list rules for `suppliers` and `passports`, `suppliers.supplierId` collection-group index override, and symmetric linked-buyer company read rule for suppliers; removed redundant single-field `editLog.at` composite index.
+- **Light-only UI & Responsive Sweep (`SEED=99117`):** **30 / 30 passing** (`49.4s`) after switching to light-only theme and full-screen split login/auth layout.
+- **Live Hosting deploy (`https://carbonledger.web.app`):** Deployed `111` files + rules + indexes on free Spark plan; live Playwright smoke check passed for landing, full-screen light-only login, and `verify.html?id=CL-NOPE` with **zero console/page errors**.

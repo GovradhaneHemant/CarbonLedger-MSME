@@ -80,7 +80,8 @@ service cloud.firestore {
     // ---------- Companies ----------
     match /companies/{companyId} {
       allow get: if isAdmin() || isMember(companyId)
-        || (isVerified() && exists(/databases/$(database)/documents/buyers/$(userDoc().data.companyId)/suppliers/$(companyId)));
+        || (isVerified() && exists(/databases/$(database)/documents/buyers/$(userDoc().data.companyId)/suppliers/$(companyId)))
+        || (isVerified() && exists(/databases/$(database)/documents/buyers/$(companyId)/suppliers/$(userDoc().data.companyId)));
       allow list: if isAdmin() || (isVerified() && resource.data.members[uid()] in ['owner', 'accountant', 'buyer', 'admin']);
 
       allow create: if isVerified()
@@ -222,6 +223,22 @@ service cloud.firestore {
     match /meta/{docId} {
       allow read: if isSignedIn();
       allow write: if isAdmin();
+    }
+
+    // ---------- Collection-group read rules (required by collectionGroup queries) ----------
+    match /{path=**}/suppliers/{supplierId} {
+      allow list: if isVerified() && (
+        isAdmin()
+        || resource.data.supplierId == userDoc().data.companyId
+        || resource.data.buyerId == userDoc().data.companyId
+      );
+    }
+    match /{path=**}/passports/{passportId} {
+      allow list: if isVerified() && (
+        isAdmin()
+        || resource.data.companyId == userDoc().data.companyId
+        || userDoc().data.companyId in resource.data.sharedWith
+      );
     }
 
     // ---------- Default deny ----------

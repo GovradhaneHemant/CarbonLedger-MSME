@@ -16,6 +16,17 @@ export function randomPassportId() {
 
 const recCol = (kind) => (kind === 'purchase' ? 'purchases' : kind === 'fuel' ? 'fuel' : 'electricity');
 
+/** Recursively strip `undefined` values because Cloud Firestore forbids them. */
+function clean(v) {
+  if (Array.isArray(v)) return v.map((x) => (x === undefined ? null : clean(x)));
+  if (v && typeof v === 'object') {
+    const o = {};
+    for (const [k, val] of Object.entries(v)) if (val !== undefined) o[k] = clean(val);
+    return o;
+  }
+  return v;
+}
+
 /** Convert UI members array <-> Firestore members map ({ uid: role }) while preserving memberMeta. */
 function companyToFs(c) {
   const out = { ...c };
@@ -66,7 +77,10 @@ export class FirebaseAdapter {
       this._app = appMod.getApps().length ? appMod.getApps()[0] : appMod.initializeApp(this._config);
       this._auth = authMod.getAuth(this._app);
 
-      const useEmu = EMULATOR.enabled || new URLSearchParams(location.search).has('emulator');
+      const emuParam = new URLSearchParams(location.search).get('emulator');
+      if (emuParam === '1') sessionStorage.setItem('cl_emulator', '1');
+      if (emuParam === '0') sessionStorage.removeItem('cl_emulator');
+      const useEmu = EMULATOR.enabled || emuParam === '1' || sessionStorage.getItem('cl_emulator') === '1';
       if (useEmu) {
         this._db = fsMod.getFirestore(this._app);
         try { authMod.connectAuthEmulator(this._auth, EMULATOR.authUrl, { disableWarnings: true }); } catch {}
@@ -160,6 +174,7 @@ export class FirebaseAdapter {
         await this._au.sendEmailVerification(u);
         throw new Error('Verification email sent. Click the link in your inbox, then press this button again.');
       }
+      await u.getIdToken(true); // refresh JWT so Firestore rules see email_verified == true immediately
       await this._fs.updateDoc(this._doc('users', u.uid), { verified: true }).catch(() => {});
       return this._userProfile(u);
     },
@@ -191,7 +206,7 @@ export class FirebaseAdapter {
       await this.init();
       const id = c.id || uid();
       const ts = now();
-      const data = companyToFs({ ...c, id, updatedAt: ts, createdAt: c.createdAt || ts });
+      const data = clean(companyToFs({ ...c, id, updatedAt: ts, createdAt: c.createdAt || ts }));
       await this._fs.setDoc(this._doc('companies', id), data, { merge: true });
       return companyFromFs(id, data);
     },
@@ -221,7 +236,7 @@ export class FirebaseAdapter {
     add: async (companyId, d) => {
       await this.init();
       const id = d.id || uid();
-      const rec = { ...d, id, companyId, addedAt: d.addedAt || now(), size: Math.max(0, Math.round(Number(d.size) || 0)) };
+      const rec = clean({ ...d, id, companyId, addedAt: d.addedAt || now(), size: Math.max(0, Math.round(Number(d.size) || 0)) });
       await this._fs.setDoc(this._doc('companies', companyId, 'documents', id), rec);
       this._docCompany.set(id, companyId);
       return rec;
@@ -256,7 +271,7 @@ export class FirebaseAdapter {
     add: async (companyId, kind, rec) => {
       await this.init();
       const id = rec.id || uid();
-      const obj = { ...rec, id, companyId, kind, createdAt: rec.createdAt || now() };
+      const obj = clean({ ...rec, id, companyId, kind, createdAt: rec.createdAt || now() });
       await this._fs.setDoc(this._doc('companies', companyId, recCol(kind), id), obj);
       this._recCompany.set(id, { companyId, kind });
       return obj;
@@ -271,7 +286,7 @@ export class FirebaseAdapter {
         const slice = recs.slice(i, i + 400);
         for (const r of slice) {
           const id = r.id || uid();
-          const obj = { ...r, id, companyId, kind, createdAt: r.createdAt || now() };
+          const obj = clean({ ...r, id, companyId, kind, createdAt: r.createdAt || now() });
           batch.set(this._doc('companies', companyId, colName, id), obj);
           this._recCompany.set(id, { companyId, kind });
           out.push(obj);
@@ -312,7 +327,7 @@ export class FirebaseAdapter {
           });
         }
       }
-      const next = { ...cur, ...patch, updatedAt: now() };
+      const next = clean({ ...cur, ...patch, updatedAt: now() });
       batch.set(ref, next);
       await batch.commit();
       return { id, ...next };
@@ -341,7 +356,7 @@ export class FirebaseAdapter {
     add: async (e) => {
       await this.init();
       const id = e.id || uid();
-      const rec = { id, at: now(), ...e };
+      const rec = clean({ id, at: now(), ...e });
       await this._fs.setDoc(this._doc('companies', e.companyId, 'editLog', id), rec);
       return rec;
     },
@@ -360,7 +375,7 @@ export class FirebaseAdapter {
     },
     save: async (companyId, fy, data) => {
       await this.init();
-      const obj = { id: String(fy), companyId, fy, savedAt: now(), ...data };
+      const obj = clean({ id: String(fy), companyId, fy, savedAt: now(), ...data });
       await this._fs.setDoc(this._doc('companies', companyId, 'results', String(fy)), obj);
       return obj;
     },
@@ -375,7 +390,7 @@ export class FirebaseAdapter {
     save: async (companyId, u) => {
       await this.init();
       const id = u.id || uid();
-      const obj = { ...u, id, companyId, updatedAt: now() };
+      const obj = clean({ ...u, id, companyId, updatedAt: now() });
       await this._fs.setDoc(this._doc('companies', companyId, 'upgrades', id), obj);
       this._upCompany.set(id, companyId);
       return obj;
@@ -392,7 +407,7 @@ export class FirebaseAdapter {
     create: async (companyId, p) => {
       await this.init();
       const id = p.id || randomPassportId();
-      const obj = { companyId, createdAt: now(), sharedWith: [], ...p, id };
+      const obj = clean({ companyId, createdAt: now(), sharedWith: [], ...p, id });
       const batch = this._fs.writeBatch(this._db);
       batch.set(this._doc('companies', companyId, 'passports', id), obj);
       batch.set(this._doc('passports_public', id), { id, companyId, createdAt: obj.createdAt, public: obj.public });
