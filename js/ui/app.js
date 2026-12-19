@@ -9,7 +9,7 @@ import { startSessionGuard, stopSessionGuard, clearSessionTimestamp } from './se
 const root = $('#app');
 const NAV = {
   supplier: [['home', 'home', 'Home'], ['upload', 'upload', 'Upload & Review'], ['records', 'list', 'Records'], ['dashboard', 'chart', 'Emissions Dashboard'], ['simulator', 'bolt', 'Savings Simulator'], ['upgrades', 'check', 'Upgrade Checklist'], ['passport', 'passport', 'Buyer Passport'], ['team', 'users', 'Team & Roles'], ['settings', 'gear', 'Company Settings'], ['help', 'help', 'Help & FAQ']],
-  buyer: [['buyer', 'users', 'My Suppliers'], ['help', 'help', 'Help & FAQ']],
+  buyer: [['buyer', 'users', 'My Suppliers'], ['settings', 'gear', 'Company Settings'], ['help', 'help', 'Help & FAQ']],
   admin: [['admin', 'gear', 'Admin Panel'], ['help', 'help', 'Help & FAQ']],
 };
 const PAGES = { home: 'home', upload: 'upload', records: 'records', dashboard: 'dashboard', simulator: 'simulator', upgrades: 'upgrades', passport: 'passport', buyer: 'buyer', team: 'team', settings: 'settings', admin: 'admin', help: 'help' };
@@ -52,6 +52,10 @@ async function route() {
   if (AUTH[name] && !(name === 'verify' && u) && !(name === 'onboarding' && u)) { if (u && (name === 'login' || name === 'register')) return go('#/home'); document.title = 'CarbonLedger'; return AUTH[name](root, go); }
   if (!u) return go('#/login');
   if (!u.verified) return renderVerify(root, go);
+  // Admins promoted in Firestore Console go straight to Admin Panel (no supplier onboarding wall).
+  if (u.role === 'admin' && (!S.company || !S.company.onboarded)) {
+    S.company = { id: 'admin', name: 'CarbonLedger Admin', type: 'admin', onboarded: true };
+  }
   if (!S.company || !S.company.onboarded) return renderOnboarding(root, go);
   const type = u.role === 'buyer' ? 'buyer' : u.role === 'admin' ? 'admin' : 'supplier';
   const items = NAV[type]; const page = PAGES[name] && items.some((i) => i[0] === name) ? name : items[0][0];

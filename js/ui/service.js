@@ -25,6 +25,14 @@ export async function loadSession() {
     if (readLastActive() === null) startSessionTimestamp();
   }
   S.company = S.user && S.user.companyId ? await repo.companies.get(S.user.companyId) : null;
+  if (S.user && S.company && S.user.role !== 'admin') {
+    const m = (S.company.members || []).find((x) => x.uid === S.user.id);
+    if (m && m.role) S.user = { ...S.user, role: m.role };
+    else if (S.company.type === 'supplier' || S.company.type === 'buyer') {
+      // User was removed from the company -> clear stale company link cleanly
+      S.company = null;
+    }
+  }
   if (S.user) {
     S.factors = await loadFactorSets();
     S.assumptions = await loadAssumptions();
@@ -60,4 +68,5 @@ export function readiness(fp, data, ctx, best) {
   return loanScore({ completeness: fp.completeness, monthsHistory: fp.monthsWithElectricity, verifiedShare: verified, annualSaving: best ? best.saveInr : 0, annualElecCost: ctx.annualCost, paybackMonths: best ? best.paybackMonths : Infinity });
 }
 export { rankAll, evaluateSet, repo };
-export const canEdit = () => S.user && ['owner', 'accountant', 'admin'].includes(S.user.role);
+export const isOwner = () => Boolean(S.user && (S.user.role === 'owner' || S.user.role === 'admin'));
+export const canEdit = () => Boolean(S.user && ['owner', 'accountant', 'admin'].includes(S.user.role));

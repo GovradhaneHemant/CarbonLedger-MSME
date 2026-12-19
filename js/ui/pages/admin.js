@@ -5,8 +5,8 @@ import { t } from '../i18n.js';
 export async function render(root, { rerender }) {
   let tab = sessionStorage.getItem('cl_adm') || 'factors';
   const draw = async () => {
-    const tabs = ['factors', 'benchmarks', 'hsn', 'users'];
-    root.innerHTML = `<div class="stack"><div class="tabs" role="tablist">${tabs.map((k) => `<button class="btn ${k === tab ? 'primary' : ''}" role="tab" aria-selected="${k === tab}" data-tab="${k}">${t('adm.' + k, { factors: 'Emission factors', benchmarks: 'Benchmarks', hsn: 'HSN map', users: 'Users' }[k])}</button>`).join('')}</div><div id="pane"></div></div>`;
+    const tabs = ['factors', 'benchmarks', 'hsn', 'users', 'companies'];
+    root.innerHTML = `<div class="stack"><div class="tabs" role="tablist">${tabs.map((k) => `<button class="btn ${k === tab ? 'primary' : ''}" role="tab" aria-selected="${k === tab}" data-tab="${k}">${t('adm.' + k, { factors: 'Emission factors', benchmarks: 'Benchmarks', hsn: 'HSN map', users: 'Users', companies: 'Companies' }[k])}</button>`).join('')}</div><div id="pane"></div></div>`;
     $$('[data-tab]', root).forEach((b) => (b.onclick = () => { tab = b.dataset.tab; sessionStorage.setItem('cl_adm', tab); draw(); }));
     await panes[tab]($('#pane', root));
   };
@@ -42,7 +42,18 @@ export async function render(root, { rerender }) {
     async users(p) {
       const us = await repo.auth.listUsers();
       p.innerHTML = `<section class="card"><h2>${t('adm.users', 'Users')}</h2><div class="table-wrap"><table class="cards"><thead><tr><th>${t('auth.name', 'Name')}</th><th>${t('auth.email', 'Email')}</th><th>${t('team.role', 'Role')}</th><th>${t('adm.ver', 'Verified')}</th></tr></thead><tbody>${us.map((u) => `<tr><td data-label="Name">${esc(u.name)}</td><td data-label="Email">${esc(u.email)}</td><td data-label="Role"><label class="sr-only" for="r${u.id}">Role</label><select id="r${u.id}" data-role="${u.id}">${['owner', 'accountant', 'buyer', 'admin'].map((r) => `<option ${u.role === r ? 'selected' : ''}>${r}</option>`).join('')}</select></td><td data-label="Verified">${u.verified ? '✓' : '—'}</td></tr>`).join('')}</tbody></table></div></section>`;
-      $$('[data-role]', p).forEach((s) => (s.onchange = async () => { await repo.auth.setRole(s.dataset.role, s.value); toast(t('common.saved', 'Saved')); }));
+      $$('[data-role]', p).forEach((s) => (s.onchange = async () => {
+        if (s.dataset.role === S.user.id && s.value !== 'admin') {
+          const ok = await confirmDialog({ title: t('adm.demote', 'Remove your own Admin role?'), body: t('adm.demote.d', 'You will lose access to the Admin Panel until restored in Firebase Console.'), danger: true });
+          if (!ok) { s.value = 'admin'; return; }
+        }
+        await repo.auth.setRole(s.dataset.role, s.value);
+        toast(t('common.saved', 'Saved'));
+      }));
+    },
+    async companies(p) {
+      const cs = await repo.companies.listAll();
+      p.innerHTML = `<section class="card"><h2>${t('adm.companies', 'Companies')} (${cs.length})</h2><div class="table-wrap"><table class="cards"><thead><tr><th>${t('ob.company', 'Company name')}</th><th>Type</th><th>GSTIN</th><th>${t('ob.state', 'State')}</th><th>${t('ob.sector', 'Sector')}</th><th class="r">Members</th></tr></thead><tbody>${cs.map((c) => `<tr><td data-label="Company">${esc(c.name)}</td><td data-label="Type"><span class="chip">${esc(c.type || 'supplier')}</span></td><td data-label="GSTIN" class="hash">${esc(c.gstin || '—')}</td><td data-label="State">${esc(c.state || '—')}</td><td data-label="Sector">${esc(c.sector || '—')}</td><td class="r" data-label="Members">${(c.members || []).length}</td></tr>`).join('')}</tbody></table></div></section>`;
     },
   };
   await draw();

@@ -109,6 +109,29 @@ export function renderForgot(root, go) {
 }
 
 export function renderOnboarding(root, go) {
+  if (S.user.role === 'accountant') {
+    root.innerHTML = shell(`<h1>${t('ob.join.title', 'Join your company')}</h1>
+      <p class="muted">${t('ob.join.desc', 'Ask your MSME Owner for an 8-character team invite code from Team & Roles, and enter it below.')}</p>
+      <form id="jf" class="stack" novalidate>
+        ${field('jcode', t('ob.join.code', 'Team invite code'), '', 'text', 'maxlength="8" style="text-transform:uppercase" autocomplete="off" required')}
+        <div id="msg" class="err" role="alert"></div>
+        <button class="btn primary" type="submit">${t('ob.join.btn', 'Join company')}</button>
+      </form>
+      <div class="row between small"><a href="#/login" id="jout">${t('nav.signout', 'Sign out')}</a></div>`);
+    $('#jout', root).onclick = async (e) => { e.preventDefault(); stopSessionGuard(); clearSessionTimestamp(); await repo.auth.signOut(); await loadSession(); go('#/login'); };
+    $('#jf', root).addEventListener('submit', (e) => {
+      e.preventDefault();
+      withBtnLoad(e.submitter || $('button.primary', root), t('common.linking', 'Linking…'), async () => {
+        try {
+          await repo.invites.redeemTeam(S.user, $('#jcode', root).value);
+          await loadSession();
+          toast(t('ob.join.ok', 'Joined company'));
+          go('#/home');
+        } catch (err) { $('#msg', root).textContent = err.message; }
+      });
+    });
+    return;
+  }
   const isBuyer = S.user.role === 'buyer'; let step = 0; const v = { fyStart: 2025, outputUnit: 'units', state: 'Maharashtra', discom: 'MSEDCL', sector: 'auto_parts' };
   const steps = isBuyer ? ['Company'] : ['Company', 'Operations', 'Reporting'];
   const draw = () => {

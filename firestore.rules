@@ -77,6 +77,20 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    function validTeamJoin(companyId) {
+      let code = request.resource.data.lastInviteCode;
+      let invPath = /databases/$(database)/documents/invites/$(code);
+      return code is string
+        && exists(invPath)
+        && get(invPath).data.used == false
+        && get(invPath).data.get('type', 'buyer') == 'team'
+        && get(invPath).data.companyId == companyId
+        && request.resource.data.members.diff(resource.data.members).affectedKeys().hasOnly([uid()])
+        && request.resource.data.members[uid()] == get(invPath).data.role
+        && request.resource.data.name == resource.data.name
+        && request.resource.data.type == resource.data.type;
+    }
+
     // ---------- Companies ----------
     match /companies/{companyId} {
       allow get: if isAdmin() || isMember(companyId)
@@ -91,7 +105,7 @@ service cloud.firestore {
 
       allow update: if isVerified()
         && isValidCompanyData(request.resource.data)
-        && isOwnerOrAdmin(companyId);
+        && (isOwnerOrAdmin(companyId) || validTeamJoin(companyId));
 
       allow delete: if false;
 
@@ -188,21 +202,25 @@ service cloud.firestore {
       allow create: if isMember(buyerId)
         && request.resource.data.supplierId == supplierId
         && request.resource.data.buyerId == buyerId;
-      allow delete: if isOwnerOrAdmin(buyerId) || isOwnerOrAdmin(supplierId);
+      allow delete: if isMember(buyerId) || isOwnerOrAdmin(supplierId);
       allow update: if false;
     }
 
-    // ---------- Invites ----------
+    // ---------- Invites (buyer link invites + owner-only team join invites) ----------
     match /invites/{code} {
-      allow get: if isVerified(); // buyer looks up a known 8-char code to redeem
+      allow get: if isVerified(); // look up a known 8-char code to redeem
       allow list: if isVerified() && (isMember(resource.data.companyId) || isAdmin());
-      allow create: if isEditor(request.resource.data.companyId)
-        && request.resource.data.used == false
-        && validStr(code, 16);
+      allow create: if request.resource.data.used == false
+        && validStr(code, 16)
+        && (
+          (request.resource.data.get('type', 'buyer') == 'buyer' && isEditor(request.resource.data.companyId))
+          || (request.resource.data.type == 'team' && request.resource.data.role in ['accountant', 'owner'] && isOwnerOrAdmin(request.resource.data.companyId))
+        );
       allow update: if isVerified()
         && resource.data.used == false
         && request.resource.data.used == true
-        && request.resource.data.companyId == resource.data.companyId;
+        && request.resource.data.companyId == resource.data.companyId
+        && request.resource.data.get('type', 'buyer') == resource.data.get('type', 'buyer');
       allow delete: if isOwnerOrAdmin(resource.data.companyId);
     }
 

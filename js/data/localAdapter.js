@@ -159,27 +159,52 @@ export class LocalAdapter {
   };
   hsn = { get: async () => (await this._get('hsn', 'current')) || null, save: (map) => this._put('hsn', { id: 'current', ...map }) };
 
-  // ---------- buyer <-> supplier ----------
+  // ---------- buyer <-> supplier & team invites ----------
   invites = {
-    create: async (companyId) => {
+    create: async (companyId, opts = {}) => {
       const al = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; const a = crypto.getRandomValues(new Uint8Array(8));
       const code = [...a].map((x) => al[x % 32]).join('');
-      return this._put('invites', { id: code, companyId, createdAt: now(), used: false });
+      const type = opts.type === 'team' ? 'team' : 'buyer';
+      const role = type === 'team' ? (opts.role === 'owner' ? 'owner' : 'accountant') : null;
+      return this._put('invites', { id: code, companyId, type, ...(role ? { role } : {}), createdAt: now(), used: false });
     },
     redeem: async (buyerCompanyId, code) => {
       const inv = await this._get('invites', (code || '').trim().toUpperCase());
-      if (!inv) throw new Error('Invite code not found.');
+      if (!inv || (inv.type && inv.type !== 'buyer')) throw new Error('Invite code not found.');
+      if (inv.used) throw new Error('Invite code was already used.');
       const dup = (await this._where('links', (l) => l.buyerId === buyerCompanyId && l.supplierId === inv.companyId))[0];
       if (dup) throw new Error('This supplier is already linked.');
       inv.used = true; await this._put('invites', inv);
       return this._put('links', { id: uid(), buyerId: buyerCompanyId, supplierId: inv.companyId, linkedAt: now() });
     },
+    redeemTeam: async (user, code) => {
+      const inv = await this._get('invites', (code || '').trim().toUpperCase());
+      if (!inv || inv.type !== 'team') throw new Error('Team invite code not found.');
+      if (inv.used) throw new Error('Team invite code was already used.');
+      const c = await this._get('companies', inv.companyId);
+      if (!c) throw new Error('Company not found.');
+      const role = inv.role === 'owner' ? 'owner' : 'accountant';
+      const members = (c.members || []).filter((m) => m.uid !== user.id);
+      members.push({ uid: user.id, role, email: user.email, name: user.name });
+      c.members = members; await this._put('companies', c);
+      inv.used = true; await this._put('invites', inv);
+      await this.auth.updateProfile(user.id, { companyId: c.id, role });
+      return { company: c, role };
+    },
     listForCompany: (companyId) => this._where('invites', (i) => i.companyId === companyId),
+    revoke: (code) => this._del('invites', code),
   };
   links = {
     forBuyer: (buyerId) => this._where('links', (l) => l.buyerId === buyerId),
     forSupplier: (supplierId) => this._where('links', (l) => l.supplierId === supplierId),
-    remove: (id) => this._del('links', id),
+    remove: async (buyerIdOrLinkId, supplierId) => {
+      if (supplierId) {
+        const hit = (await this._where('links', (l) => l.buyerId === buyerIdOrLinkId && l.supplierId === supplierId))[0];
+        if (hit) await this._del('links', hit.id);
+      } else {
+        await this._del('links', buyerIdOrLinkId);
+      }
+    },
   };
 
   async wipeAll() { for (const s of STORES) await this._clear(s); localStorage.removeItem('cl_session'); }

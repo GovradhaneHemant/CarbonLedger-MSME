@@ -111,3 +111,30 @@ test('documents enforce size & hash constraints and cannot be updated', async ()
   await assertFails(updateDoc(doc(owner, 'companies', 'c_sup', 'documents', 'd1'), { sha256: 'b'.repeat(64) }));
   await assertFails(deleteDoc(doc(owner, 'companies', 'c_sup', 'documents', 'd1')));
 });
+
+test('team invite flow: owner creates, accountant cannot create, new user joins with exact role only', async () => {
+  const owner = verified('u_owner', 'o@s.in');
+  const acc = verified('u_acc', 'a@s.in');
+  const joiner = verified('u_join', 'j@s.in');
+  await assertSucceeds(setDoc(doc(owner, 'invites', 'TEAM1234'), { id: 'TEAM1234', companyId: 'c_sup', type: 'team', role: 'accountant', used: false }));
+  await assertFails(setDoc(doc(acc, 'invites', 'TEAM9999'), { id: 'TEAM9999', companyId: 'c_sup', type: 'team', role: 'owner', used: false }));
+  // Cannot self-escalate to owner using an accountant invite
+  await assertFails(updateDoc(doc(joiner, 'companies', 'c_sup'), { 'members.u_join': 'owner', lastInviteCode: 'TEAM1234' }));
+  // Cannot join using a buyer invite
+  await assertFails(updateDoc(doc(joiner, 'companies', 'c_sup'), { 'members.u_join': 'accountant', lastInviteCode: 'ABCD1234' }));
+  // Valid join with exact role succeeds
+  await assertSucceeds(updateDoc(doc(joiner, 'companies', 'c_sup'), { 'members.u_join': 'accountant', lastInviteCode: 'TEAM1234' }));
+});
+
+test('admin reads all users and companies; buyer can unlink own supplier only', async () => {
+  const admin = verified('u_admin', 'ad@cl.in');
+  const buyer = verified('u_buyer', 'b@v.in');
+  const out = verified('u_out', 'x@o.in');
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'buyers', 'c_buy', 'suppliers', 'c_sup'), { buyerId: 'c_buy', supplierId: 'c_sup' });
+  });
+  await assertSucceeds(getDocs(collection(admin, 'users')));
+  await assertSucceeds(getDocs(collection(admin, 'companies')));
+  await assertFails(deleteDoc(doc(out, 'buyers', 'c_buy', 'suppliers', 'c_sup')));
+  await assertSucceeds(deleteDoc(doc(buyer, 'buyers', 'c_buy', 'suppliers', 'c_sup')));
+});

@@ -487,7 +487,22 @@ export class FirebaseAdapter {
       const snap = await this._fs.getDoc(this._doc('factors', id));
       return snap.exists() ? { id: snap.id, ...snap.data() } : null;
     },
-    saveVersion: async (v) => { await this.init(); await this._fs.setDoc(this._doc('factors', v.id), v); return v; },
+    saveVersion: async (v) => {
+      await this.init();
+      // Preserve bundled baseline versions if this is the very first factor write in Firestore.
+      const existing = await this._fs.getDocs(this._fs.query(this._col('factors'), this._fs.limit(1)));
+      if (existing.empty) {
+        const ef = await (await fetch(new URL('./emission_factors.json', import.meta.url))).json();
+        const batch = this._fs.writeBatch(this._db);
+        for (const baseV of ef.versions) if (baseV.id !== v.id) batch.set(this._doc('factors', baseV.id), clean(baseV));
+        batch.set(this._doc('factors', v.id), clean(v));
+        batch.set(this._doc('meta', 'factorDefault'), { value: ef.default });
+        await batch.commit();
+        return v;
+      }
+      await this._fs.setDoc(this._doc('factors', v.id), clean(v));
+      return v;
+    },
     getDefaultId: async () => {
       await this.init();
       try {
@@ -505,27 +520,30 @@ export class FirebaseAdapter {
       if (snap.exists()) return snap.data();
       return (await fetch(new URL('./hsn_map.json', import.meta.url))).json();
     },
-    save: async (map) => { await this.init(); await this._fs.setDoc(this._doc('hsnMap', 'current'), { ...map, id: 'current' }); },
+    save: async (map) => { await this.init(); await this._fs.setDoc(this._doc('hsnMap', 'current'), clean({ ...map, id: 'current' })); },
   };
 
-  // ---------- buyer <-> supplier ----------
+  // ---------- buyer <-> supplier & team invites ----------
   invites = {
-    create: async (companyId) => {
+    create: async (companyId, opts = {}) => {
       await this.init();
       const al = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
       const a = crypto.getRandomValues(new Uint8Array(8));
       const code = [...a].map((x) => al[x % 32]).join('');
-      const obj = { id: code, companyId, createdAt: now(), used: false };
+      const type = opts.type === 'team' ? 'team' : 'buyer';
+      const role = type === 'team' ? (opts.role === 'owner' ? 'owner' : 'accountant') : null;
+      const obj = clean({ id: code, companyId, type, ...(role ? { role } : {}), createdAt: now(), used: false });
       await this._fs.setDoc(this._doc('invites', code), obj);
       return obj;
     },
     redeem: async (buyerCompanyId, code) => {
       await this.init();
-      const clean = (code || '').trim().toUpperCase();
-      const ref = this._doc('invites', clean);
+      const cleanCode = (code || '').trim().toUpperCase();
+      const ref = this._doc('invites', cleanCode);
       const snap = await this._fs.getDoc(ref);
       if (!snap.exists()) throw new Error('Invite code not found.');
       const inv = snap.data();
+      if (inv.type && inv.type !== 'buyer') throw new Error('This is a team invite code, not a buyer link code.');
       if (inv.used) throw new Error('Invite code was already used.');
       const batch = this._fs.writeBatch(this._db);
       batch.update(ref, { used: true });
@@ -534,10 +552,37 @@ export class FirebaseAdapter {
       await batch.commit();
       return link;
     },
+    redeemTeam: async (user, code) => {
+      await this.init();
+      const cleanCode = (code || '').trim().toUpperCase();
+      const ref = this._doc('invites', cleanCode);
+      const snap = await this._fs.getDoc(ref);
+      if (!snap.exists()) throw new Error('Team invite code not found.');
+      const inv = snap.data();
+      if (inv.type !== 'team') throw new Error('This is a buyer link code, not a team invite code.');
+      if (inv.used) throw new Error('Team invite code was already used.');
+      const role = inv.role === 'owner' ? 'owner' : 'accountant';
+      const batch = this._fs.writeBatch(this._db);
+      batch.update(this._doc('companies', inv.companyId), {
+        [`members.${user.id}`]: role,
+        [`memberMeta.${user.id}`]: { email: user.email || '', name: user.name || '', role },
+        lastInviteCode: cleanCode,
+        updatedAt: now(),
+      });
+      batch.update(ref, { used: true });
+      await batch.commit();
+      await this._fs.setDoc(this._doc('users', user.id), { companyId: inv.companyId }, { merge: true });
+      const company = await this.companies.get(inv.companyId);
+      return { company, role };
+    },
     listForCompany: async (companyId) => {
       await this.init();
       const snap = await this._fs.getDocs(this._fs.query(this._col('invites'), this._fs.where('companyId', '==', companyId)));
       return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    },
+    revoke: async (code) => {
+      await this.init();
+      await this._fs.deleteDoc(this._doc('invites', (code || '').trim().toUpperCase()));
     },
   };
 
@@ -552,7 +597,11 @@ export class FirebaseAdapter {
       const snap = await this._fs.getDocs(this._fs.query(this._fs.collectionGroup(this._db, 'suppliers'), this._fs.where('supplierId', '==', supplierId)));
       return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
     },
-    remove: async () => { throw new Error('Link removal requires buyer or supplier ID.'); },
+    remove: async (buyerId, supplierId) => {
+      await this.init();
+      if (!buyerId || !supplierId) throw new Error('Buyer and supplier IDs are required to unlink.');
+      await this._fs.deleteDoc(this._doc('buyers', buyerId, 'suppliers', supplierId));
+    },
   };
 
   async wipeAll() { /* Cloud data is never wiped from client. */ }
