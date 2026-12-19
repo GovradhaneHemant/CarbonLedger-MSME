@@ -91,3 +91,22 @@ test('sample Tally CSV -> purchases with categories', () => {
   assert.ok(p.some((x) => x.category === 'steel') && p.some((x) => x.category === 'logistics'));
   assert.ok(p.some((x) => x.category === 'needs_category'));
 });
+test('Marathi MSEDCL OCR bill (Devanagari digits, reading-row self-check, billing-month fallback)', () => {
+  const txt = [
+    'वीज पुरवठा देयक माहे: JUN-2022',
+    'GSTIN of MSEDCL 27AAECM2933K1ZB',
+    'ग्राहक क्रमांक: ०१२३४५६७८९०१ देयक रक्कम रु. ४००.००',
+    'मंजुर भार: ३ KW',
+    'चालु रिडिंग दिनांक: 05- JUN-22',
+    '2510 2459 hale | 51 0 51',
+  ].join('\n');
+  const p = parseElectricity(txt);
+  assert.equal(p.discom, 'msedcl');
+  assert.equal(p.fields.consumerNo, '012345678901');
+  assert.equal(p.fields.kwh, 51);
+  assert.equal(p.fields.amount, 400);
+  assert.equal(p.fields.contractDemandKva, 3);
+  assert.equal(p.fields.periodStart, '2022-06-01');
+  assert.equal(p.fields.periodEnd, '2022-06-30');
+  assert.deepEqual(p.flags, []);
+});
