@@ -31,13 +31,13 @@
     ],
     "headers": [
       {
-        "source": "**/*.@(js|mjs|css|woff2|svg|png|wasm|gz)",
+        "source": "vendor/**/*.@(js|mjs|css|woff2|svg|png|wasm|gz)",
         "headers": [
           { "key": "Cache-Control", "value": "public, max-age=604800" }
         ]
       },
       {
-        "source": "**/*.html",
+        "source": "**/*.@(html|js|mjs|css)",
         "headers": [
           { "key": "Cache-Control", "value": "no-cache" },
           { "key": "X-Content-Type-Options", "value": "nosniff" },

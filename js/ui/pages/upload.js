@@ -1,4 +1,4 @@
-import { repo, S, canEdit } from '../service.js';
+import { repo, S, canEdit, setFy } from '../service.js';
 import { $, $$, esc, toast, icon, loadCsvLibs, withBtnLoad } from '../dom.js';
 import { t } from '../i18n.js';
 import { fieldsForm, readForm, validate, FIELDS } from '../fields.js';
@@ -48,8 +48,8 @@ export async function render(root, { S, rerender }) {
     wire();
   };
   const reviewCard = (it, i) => {
-    if (it.busy) return `<section class="card" data-i="${i}"><strong>${esc(it.name)}</strong><div class="progress" style="margin:.6rem 0"><i style="width:${Math.round((it.progress || 0) * 100)}%"></i></div><span class="muted small">${t('up.reading', 'Reading…')}</span></section>`;
-    if (it.done) return `<section class="card" data-i="${i}"><span class="badge ok">${t('up.saved', 'Saved')}</span> <strong>${esc(it.name)}</strong> <span class="muted small">${esc(it.doneMsg || '')}</span></section>`;
+    if (it.busy) return `<section class="card" data-i="${i}"><div class="row"><span class="spinner" aria-hidden="true"></span><strong>${esc(it.name)}</strong></div><div class="progress" style="margin:.6rem 0"><i style="width:${Math.round((it.progress || 0) * 100)}%"></i></div><span class="muted small">${t('up.reading', 'Reading…')} <span class="pct">${it.progress > 0 ? Math.round(it.progress * 100) + '%' : ''}</span></span></section>`;
+    if (it.done) return `<section class="card" data-i="${i}"><div class="row between"><div class="row"><span class="badge ok">${t('up.saved', 'Saved')}</span><strong>${esc(it.name)}</strong><span class="muted small">${esc(it.doneMsg || '')}</span></div>${it.doneFy != null && it.doneFy !== S.fy ? `<button class="btn small" data-fy="${it.doneFy}">Switch to FY ${it.doneFy}-${String(it.doneFy + 1).slice(2)}</button>` : ''}</div></section>`;
     const flags = (it.parsed ? it.parsed.flags : []).map((f) => ({ only_kvah: ['bad', t('flag.onlykvah', 'This bill shows only kVAh. Carbon needs kWh (active energy). Please enter the kWh reading from the bill.')], kwh_derived: ['warn', t('flag.derived', 'kWh was derived as kVAh × power factor. It is marked "derived".')], low_pf: ['warn', t('flag.lowpf', 'Power factor is below 0.95 — there may be a reactive-power penalty risk.')], no_period: ['warn', t('flag.noperiod', 'Billing period not found. Please enter it.')], no_energy: ['bad', t('flag.noenergy', 'No energy reading found.')], kwh_gt_kvah: ['warn', t('flag.kwhgt', 'kWh is larger than kVAh — please check both.')], unknown_fuel: ['warn', t('flag.fuel', 'Fuel type not recognised.')], no_quantity: ['bad', t('flag.qty', 'Quantity not found.')] }[f])).filter(Boolean);
     const dup = it.dup ? `<div class="alert warn">${esc(it.dup)}</div>` : '';
     const head = `<div class="row between"><div><strong>${esc(it.name)}</strong> <span class="chip">${esc(it.kind)}${it.parsed && it.parsed.discomName ? ' · ' + esc(it.parsed.discomName) : ''}</span> ${it.usedOcr ? `<span class="badge info">OCR</span>` : ''}</div><span class="badge ${it.confidence >= 0.95 ? 'ok' : 'warn'}">${Math.round((it.confidence || 0) * 100)}% ${t('up.conf', 'confidence')}</span></div><div class="hash muted">SHA-256: ${esc(it.sha256)}</div>`;
@@ -82,6 +82,7 @@ export async function render(root, { S, rerender }) {
   }
   function wire() {
     items.forEach((it, i) => { const pv = $(`[data-pv="${i}"]`, q); if (pv) { if (it.previewCanvas) pv.append(it.previewCanvas); const pre = document.createElement('pre'); pre.textContent = it.text; pv.append(pre); if (it.previewCanvas) { pre.hidden = true; const b = document.createElement('button'); b.className = 'btn small'; b.textContent = t('up.showtext', 'Show extracted text'); b.onclick = () => { pre.hidden = !pre.hidden; }; pv.prepend(b); } } });
+    $$('[data-fy]', q).forEach((b) => (b.onclick = () => { setFy(+b.dataset.fy); location.hash = '#/dashboard'; }));
     $$('[data-ok]', q).forEach((b) => (b.onclick = () => withBtnLoad(b, t('common.saving', 'Saving…'), () => confirmOne(+b.dataset.ok))));
     $$('[data-skip]', q).forEach((b) => (b.onclick = () => { items.splice(+b.dataset.skip, 1); draw(); }));
     $$('[data-map]', q).forEach((s) => (s.onchange = async () => { const [i, k] = s.dataset.map.split(':'); const it = items[+i]; if (s.value === '') delete it.columns.map[k]; else it.columns.map[k] = +s.value; await recomputeLedger(it); draw(); }));
@@ -97,7 +98,7 @@ export async function render(root, { S, rerender }) {
         if (errs.length) { if (err) err.textContent = errs.join(' '); return; }
         if (it.dup && !quiet && !it.dupOk) { it.dupOk = true; if (err) err.textContent = t('up.dup.again', 'Possible duplicate. Press Confirm again to save anyway.'); return; }
         if (it.dup && quiet) return;
-        await saveItem(it, { values: v }); it.done = true; const fy = it.kind === 'electricity' ? fyOfDate(v.periodStart) : fyOfDate(v.date); if (fy != null && fy !== S.fy) it.doneMsg = t('up.otherfy', 'Belongs to FY {fy}-{n}; switch year to see it.', { fy, n: String(fy + 1).slice(2) });
+        await saveItem(it, { values: v }); it.done = true; const fy = it.kind === 'electricity' ? fyOfDate(v.periodStart) : fyOfDate(v.date); if (fy != null && fy !== S.fy) { it.doneFy = fy; it.doneMsg = t('up.otherfy', 'Belongs to FY {fy}-{n}; switch year to see it.', { fy, n: String(fy + 1).slice(2) }); }
       }
       if (!quiet) { toast(t('up.saved', 'Saved')); draw(); }
     } catch (e) { toast(e.message, 'bad'); }
@@ -107,7 +108,7 @@ export async function render(root, { S, rerender }) {
     for (const f of files) {
       const it = { name: f.name, size: f.size, busy: true, progress: 0 }; items.push(it); draw();
       try {
-        const r = await processFile(f, { lang: ocrLang, onProgress: (p) => { it.progress = p; const bar = $(`[data-i="${items.indexOf(it)}"] .progress i`, q); if (bar) bar.style.width = Math.round(p * 100) + '%'; } });
+        const r = await processFile(f, { lang: ocrLang, onProgress: (p) => { it.progress = p; const pct = Math.round(p * 100), card = $(`[data-i="${items.indexOf(it)}"]`, q); const bar = card && $('.progress i', card); if (bar) bar.style.width = pct + '%'; const txt = card && $('.pct', card); if (txt) txt.textContent = pct > 0 ? pct + '%' : ''; } });
         Object.assign(it, r, { busy: false }); await prepare(it);
       } catch (e) { console.error(e); Object.assign(it, { busy: false, kind: 'unknown', sha256: '', text: '', parsed: null, confidence: 0 }); toast(`${f.name}: ${e.message}`, 'bad'); }
       draw();
