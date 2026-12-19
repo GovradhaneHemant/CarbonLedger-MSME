@@ -30,7 +30,7 @@ export async function saveItem(item, { values, rows, sample = false, by }) {
 
 export async function render(root, { S, rerender }) {
   if (!canEdit()) { root.innerHTML = `<div class="alert info">${t('common.noaccess', 'Your role cannot upload data.')}</div>`; return; }
-  let ocrLang = 'eng';
+  let ocrLang = 'eng'; items.length = 0;
   root.innerHTML = `<div class="stack">
   <div class="privacy">${icon('shield', 20)}<span>${t('privacy.long', 'Privacy promise: your bills, receipts and CSVs are read inside your own browser. They are never uploaded. Only extracted numbers and file fingerprints (SHA-256) are stored.')}</span></div>
   <section class="card"><div class="dropzone" id="dz" tabindex="-1">${icon('upload', 40)}<h2 style="margin:0">${t('up.drop', 'Drop files here')}</h2>
