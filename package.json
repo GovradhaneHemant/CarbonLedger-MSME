@@ -8,7 +8,7 @@
         "test": "tests"
     },
     "scripts": {
-        "test": "node --test tests/unit/core.test.mjs tests/unit/parsers.test.mjs tests/unit/i18n.test.mjs",
+        "test": "node --test tests/unit/core.test.mjs tests/unit/parsers.test.mjs tests/unit/i18n.test.mjs tests/unit/session.test.mjs",
         "test:rules": "firebase emulators:exec --project carbonledger-msme --only firestore \"node --test tests/firestore-rules.test.mjs\"",
         "serve": "node tools/server.mjs",
         "e2e": "npx playwright test"

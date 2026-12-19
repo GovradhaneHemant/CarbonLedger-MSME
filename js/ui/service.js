@@ -4,11 +4,26 @@ import { computeFootprint } from '../core/emissions.js';
 import { buildContext, rankAll, evaluateSet } from '../core/upgrades.js';
 import { loanScore } from '../core/loanScore.js';
 import { fyOfDate } from '../core/units.js';
+import { isStoredSessionExpired, readLastActive, startSessionTimestamp, clearSessionTimestamp, markExpiredNotice, stopSessionGuard } from './sessionGuard.js';
 
 export const S = { user: null, company: null, fy: null, factors: null, assumptions: null };
 
 export async function loadSession() {
   S.user = await repo.auth.current();
+  if (S.user) {
+    // Check 15-min wall-clock inactivity BEFORE fetching company/factors (saves Firestore reads too!)
+    if (isStoredSessionExpired()) {
+      stopSessionGuard();
+      markExpiredNotice();
+      clearSessionTimestamp();
+      await repo.auth.signOut().catch(() => {});
+      S.user = null;
+      S.company = null;
+      S.factors = null;
+      return S;
+    }
+    if (readLastActive() === null) startSessionTimestamp();
+  }
   S.company = S.user && S.user.companyId ? await repo.companies.get(S.user.companyId) : null;
   if (S.user) {
     S.factors = await loadFactorSets();

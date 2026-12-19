@@ -76,6 +76,10 @@ export class FirebaseAdapter {
       this._sdk = { appMod, authMod, fsMod };
       this._app = appMod.getApps().length ? appMod.getApps()[0] : appMod.initializeApp(this._config);
       this._auth = authMod.getAuth(this._app);
+      // Persist auth across Chrome close / PC power off; our 15-min idle guard enforces expiry.
+      if (authMod.setPersistence && authMod.browserLocalPersistence) {
+        try { await authMod.setPersistence(this._auth, authMod.browserLocalPersistence); } catch {}
+      }
 
       const emuParam = new URLSearchParams(location.search).get('emulator');
       if (emuParam === '1') sessionStorage.setItem('cl_emulator', '1');

@@ -4,6 +4,7 @@ import { $, esc, icon, logoMark, loader, toast, confirmDialog } from './dom.js';
 import { initLang, setLang, t, LANGS, getLang } from './i18n.js';
 import { S, loadSession, setFy } from './service.js';
 import { renderLogin, renderRegister, renderVerify, renderForgot, renderOnboarding } from './auth.js';
+import { startSessionGuard, stopSessionGuard, clearSessionTimestamp } from './sessionGuard.js';
 
 const root = $('#app');
 const NAV = {
@@ -22,11 +23,31 @@ function applyTheme() {
 }
 export const themeMode = () => 'light';
 
+async function handleSessionExpire() {
+  await repo.auth.signOut().catch(() => {});
+  S.user = null;
+  S.company = null;
+  S.factors = null;
+  go('#/login');
+}
+
+function syncGuard() {
+  if (S.user) {
+    startSessionGuard({
+      onExpire: handleSessionExpire,
+      onWarn: () => toast(t('auth.idlewarn', 'You will be signed out in 1 minute due to inactivity.'), 'warn'),
+    });
+  } else {
+    stopSessionGuard();
+  }
+}
+
 let renderToken = 0;
 async function route() {
   const token = ++renderToken;
   const name = (location.hash.replace(/^#\/?/, '').split(/[?/]/)[0]) || '';
   await loadSession();
+  syncGuard();
   const u = S.user;
   if (AUTH[name] && !(name === 'verify' && u) && !(name === 'onboarding' && u)) { if (u && (name === 'login' || name === 'register')) return go('#/home'); document.title = 'CarbonLedger'; return AUTH[name](root, go); }
   if (!u) return go('#/login');
@@ -62,7 +83,7 @@ function drawShell(items, page) {
   const nav = $('#nav'); const closeNav = () => { nav.classList.remove('open'); $('.scrim')?.remove(); $('#menu')?.setAttribute('aria-expanded', 'false'); };
   $('#menu').onclick = () => { const o = nav.classList.toggle('open'); $('#menu').setAttribute('aria-expanded', String(o)); if (o) { const s = document.createElement('div'); s.className = 'scrim'; s.onclick = closeNav; document.body.append(s); } else closeNav(); };
   nav.addEventListener('click', (e) => { if (e.target.closest('a.item')) closeNav(); });
-  $('#signout').onclick = async (e) => { e.preventDefault(); root.innerHTML = `<div class="app-loader" role="status">${logoMark()}<span class="spinner lg" aria-hidden="true"></span><span class="muted small" style="font-weight:600">${t('common.signingout', 'Signing out…')}</span></div>`; await repo.auth.signOut(); S.user = null; S.company = null; go('#/login'); };
+  $('#signout').onclick = async (e) => { e.preventDefault(); root.innerHTML = `<div class="app-loader" role="status">${logoMark()}<span class="spinner lg" aria-hidden="true"></span><span class="muted small" style="font-weight:600">${t('common.signingout', 'Signing out…')}</span></div>`; stopSessionGuard(); clearSessionTimestamp(); await repo.auth.signOut(); S.user = null; S.company = null; go('#/login'); };
   $('#lang').onchange = async (e) => { await setLang(e.target.value); route(); };
   const fy = $('#fysel'); if (fy) fy.onchange = () => { setFy(fy.value); route(); };
 }

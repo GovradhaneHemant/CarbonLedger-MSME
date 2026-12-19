@@ -4,6 +4,7 @@ import { ACCOUNTS } from '../data/seed.js';
 import { $, esc, toast, logoMark, withBtnLoad } from './dom.js';
 import { t } from './i18n.js';
 import { S, loadSession } from './service.js';
+import { startSessionTimestamp, stopSessionGuard, clearSessionTimestamp, takeExpiredNotice } from './sessionGuard.js';
 
 export const STATES = ['Andhra Pradesh', 'Delhi', 'Gujarat', 'Haryana', 'Karnataka', 'Kerala', 'Madhya Pradesh', 'Maharashtra', 'Punjab', 'Rajasthan', 'Tamil Nadu', 'Telangana', 'Uttar Pradesh', 'West Bengal', 'Other'];
 export const DISCOMS = ['MSEDCL', 'BESCOM', 'TANGEDCO / TNPDCL', 'TPDDL', 'BSES Rajdhani', 'BSES Yamuna', 'UPPCL', 'PSPCL', 'DGVCL', 'MGVCL', 'PGVCL', 'UGVCL', 'Other'];
@@ -31,7 +32,9 @@ const field = (id, label, extra = '', type = 'text', attrs = '') => `<div class=
 
 export function renderLogin(root, go) {
   const dev = isDev();
+  const expired = takeExpiredNotice();
   root.innerHTML = shell(`<h1>${t('auth.signin', 'Sign in')}</h1>
+  ${expired ? `<div class="alert warn small" id="idle-msg" role="alert">${t('auth.expired', 'For your security, you were signed out after 15 minutes of inactivity. Please sign in again.')}</div>` : ''}
   <form id="f" class="stack" novalidate>
     ${field('email', t('auth.email', 'Email'), '', 'email', 'autocomplete="username" required')}
     ${field('password', t('auth.password', 'Password'), '', 'password', 'autocomplete="current-password" required')}
@@ -41,7 +44,7 @@ export function renderLogin(root, go) {
   <div class="row between small"><a href="#/forgot">${t('auth.forgot', 'Forgot password?')}</a><a href="#/register">${t('auth.create', 'Create an account')}</a></div>
   <div class="privacy"><span>${t('privacy.short', 'Your bills are read inside this browser and never uploaded.')}</span></div>
   ${dev ? `<details class="dev-panel" open><summary>${t('auth.quick', 'Quick login (local only)')}</summary><div class="stack" style="margin-top:.75rem">${ACCOUNTS.map((a, i) => `<button class="btn small" data-q="${i}">${esc(a.name)} — ${esc(a.role)}</button>`).join('')}</div></details>` : ''}`);
-  const login = async (email, pw, btn) => { await withBtnLoad(btn, t('auth.signingin', 'Signing in…'), async () => { try { await repo.auth.signIn(email, pw); await loadSession(); go(S.user.verified ? '#/home' : '#/verify'); } catch (e) { $('#msg', root).textContent = e.message; } }); };
+  const login = async (email, pw, btn) => { await withBtnLoad(btn, t('auth.signingin', 'Signing in…'), async () => { try { await repo.auth.signIn(email, pw); startSessionTimestamp(); await loadSession(); go(S.user.verified ? '#/home' : '#/verify'); } catch (e) { $('#msg', root).textContent = e.message; } }); };
   $('#f', root).addEventListener('submit', (e) => { e.preventDefault(); login($('#email', root).value, $('#password', root).value, e.submitter || $('button[type="submit"]', root)); });
   root.querySelectorAll('[data-q]').forEach((b) => b.addEventListener('click', () => { const a = ACCOUNTS[b.dataset.q]; login(a.email, a.password, b); }));
 }
@@ -63,6 +66,7 @@ export function renderRegister(root, go) {
       try {
         await repo.auth.signUp({ name: $('#name', root).value.trim(), email: $('#email', root).value, password: $('#password', root).value, role: $('#role', root).value });
         await repo.auth.signIn($('#email', root).value, $('#password', root).value);
+        startSessionTimestamp();
         await loadSession();
         go('#/verify');
       } catch (err) { $('#msg', root).textContent = err.message; }
@@ -84,7 +88,7 @@ export function renderVerify(root, go) {
       catch (err) { $('#msg', root).textContent = err.message; }
     });
   };
-  $('#out', root).onclick = async () => { await repo.auth.signOut(); await loadSession(); go('#/login'); };
+  $('#out', root).onclick = async () => { stopSessionGuard(); clearSessionTimestamp(); await repo.auth.signOut(); await loadSession(); go('#/login'); };
 }
 
 export function renderForgot(root, go) {

@@ -136,7 +136,7 @@ td.r, th.r { text-align: right; font-variant-numeric: tabular-nums; }
 /* Feedback */
 .toasts { position: fixed; z-index: 90; right: var(--space-4); bottom: var(--space-4); display: grid; gap: var(--space-2); max-width: min(26rem, calc(100vw - 2rem)); }
 .toast { background: var(--accent); color: var(--surface); padding: .75rem 1rem; border-radius: var(--radius-s); box-shadow: var(--shadow-2); animation: rise .25s var(--ease); font-weight: 600; }
-.toast.ok { border-left: 6px solid var(--ok); } .toast.bad { border-left: 6px solid var(--bad); }
+.toast.ok { border-left: 6px solid var(--ok); } .toast.warn { border-left: 6px solid var(--warn); } .toast.bad { border-left: 6px solid var(--bad); }
 dialog { border: 0; border-radius: var(--radius-l); padding: var(--space-5); background: var(--surface); color: var(--text); box-shadow: var(--shadow-3); width: min(32rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); overflow: auto; }
 dialog::backdrop { background: rgb(0 0 0 / .5); }
 .skeleton { background: linear-gradient(90deg, var(--surface-2), var(--border), var(--surface-2)); background-size: 200% 100%; animation: shimmer 1.3s infinite linear; border-radius: var(--radius-s); min-height: 1.2rem; }
