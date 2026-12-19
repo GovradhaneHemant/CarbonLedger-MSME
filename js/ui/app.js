@@ -27,6 +27,7 @@ async function handleSessionExpire() {
   await repo.auth.signOut().catch(() => {});
   S.user = null;
   S.company = null;
+  S.fy = null;
   S.factors = null;
   go('#/login');
 }
@@ -87,7 +88,7 @@ function drawShell(items, page) {
   const nav = $('#nav'); const closeNav = () => { nav.classList.remove('open'); $('.scrim')?.remove(); $('#menu')?.setAttribute('aria-expanded', 'false'); };
   $('#menu').onclick = () => { const o = nav.classList.toggle('open'); $('#menu').setAttribute('aria-expanded', String(o)); if (o) { const s = document.createElement('div'); s.className = 'scrim'; s.onclick = closeNav; document.body.append(s); } else closeNav(); };
   nav.addEventListener('click', (e) => { if (e.target.closest('a.item')) closeNav(); });
-  $('#signout').onclick = async (e) => { e.preventDefault(); root.innerHTML = `<div class="app-loader" role="status">${logoMark()}<span class="spinner lg" aria-hidden="true"></span><span class="muted small" style="font-weight:600">${t('common.signingout', 'Signing out…')}</span></div>`; stopSessionGuard(); clearSessionTimestamp(); await repo.auth.signOut(); S.user = null; S.company = null; go('#/login'); };
+  $('#signout').onclick = async (e) => { e.preventDefault(); root.innerHTML = `<div class="app-loader" role="status">${logoMark()}<span class="spinner lg" aria-hidden="true"></span><span class="muted small" style="font-weight:600">${t('common.signingout', 'Signing out…')}</span></div>`; stopSessionGuard(); clearSessionTimestamp(); await repo.auth.signOut(); S.user = null; S.company = null; S.fy = null; go('#/login'); };
   $('#lang').onchange = async (e) => { await setLang(e.target.value); route(); };
   const fy = $('#fysel'); if (fy) fy.onchange = () => { setFy(fy.value); route(); };
 }

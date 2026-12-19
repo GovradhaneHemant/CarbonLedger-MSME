@@ -153,8 +153,12 @@ export function renderOnboarding(root, go) {
       if (step < steps.length - 1) { step++; return draw(); }
       const btn = e.submitter || $('button.primary', root);
       await withBtnLoad(btn, t('auth.saving', 'Setting up…'), async () => {
-        const c = await repo.companies.save({ ...v, type: isBuyer ? 'buyer' : 'supplier', revenue: Number(v.revenue) || 0, output: Number(v.output) || 0, onboarded: true, members: [{ uid: S.user.id, role: S.user.role, email: S.user.email, name: S.user.name }] });
-        await repo.auth.updateProfile(S.user.id, { companyId: c.id }); await loadSession(); go('#/home');
+        try {
+          const c = await repo.companies.save({ ...v, type: isBuyer ? 'buyer' : 'supplier', revenue: Number(v.revenue) || 0, output: Number(v.output) || 0, onboarded: true, members: [{ uid: S.user.id, role: S.user.role, email: S.user.email, name: S.user.name }] });
+          await repo.auth.updateProfile(S.user.id, { companyId: c.id });
+          await loadSession();
+          go('#/home');
+        } catch (err) { m.textContent = err.message || t('common.error', 'Something went wrong.'); }
       });
     });
   };

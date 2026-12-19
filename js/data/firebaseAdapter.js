@@ -44,9 +44,15 @@ function companyToFs(c) {
 }
 function companyFromFs(id, d) {
   if (!d) return null;
-  const members = d.memberMeta
-    ? Object.entries(d.memberMeta).map(([k, v]) => ({ uid: k, role: (d.members && d.members[k]) || v.role, email: v.email || '', name: v.name || '' }))
-    : Object.entries(d.members || {}).map(([k, role]) => ({ uid: k, role, email: '', name: '' }));
+  const meta = d.memberMeta || {};
+  const map = d.members || {};
+  const uids = new Set([...Object.keys(map), ...Object.keys(meta)]);
+  const members = [...uids].map((k) => ({
+    uid: k,
+    role: map[k] || (meta[k] && meta[k].role) || 'owner',
+    email: (meta[k] && meta[k].email) || '',
+    name: (meta[k] && meta[k].name) || '',
+  }));
   return { id, ...d, members };
 }
 
@@ -108,24 +114,45 @@ export class FirebaseAdapter {
   _doc(...p) { return this._fs.doc(this._db, ...p); }
   _col(...p) { return this._fs.collection(this._db, ...p); }
 
+  async _getFreshDoc(ref) {
+    if (this._fs.getDocFromServer) {
+      try { return await this._fs.getDocFromServer(ref); }
+      catch (e) {
+        if (e && e.code === 'permission-denied') throw e;
+        return this._fs.getDoc(ref);
+      }
+    }
+    return this._fs.getDoc(ref);
+  }
+
   async _userProfile(fbUser) {
     if (!fbUser) return null;
+    const ref = this._doc('users', fbUser.uid);
+    let snap = null;
     try {
-      const snap = await this._fs.getDoc(this._doc('users', fbUser.uid));
-      const d = snap.exists() ? snap.data() : {};
-      return {
-        id: fbUser.uid,
-        email: fbUser.email,
-        name: d.name || fbUser.displayName || fbUser.email,
-        role: d.role || 'owner',
-        verified: Boolean(fbUser.emailVerified),
-        companyId: d.companyId || null,
-        lang: d.lang || 'en',
-        createdAt: d.createdAt || now(),
-      };
-    } catch {
-      return { id: fbUser.uid, email: fbUser.email, name: fbUser.displayName || fbUser.email, role: 'owner', verified: Boolean(fbUser.emailVerified), companyId: null, lang: 'en' };
+      snap = await this._getFreshDoc(ref);
+    } catch (e) {
+      // Right after signIn, Firestore's WebChannel can briefly lag behind Auth token propagation; refresh & retry once.
+      try {
+        await fbUser.getIdToken(true).catch(() => {});
+        await new Promise((r) => setTimeout(r, 250));
+        snap = await this._getFreshDoc(ref);
+      } catch (e2) {
+        console.warn('Could not read user profile:', e2 && e2.message ? e2.message : e2);
+        try { snap = await this._fs.getDoc(ref); } catch {}
+      }
     }
+    const d = snap && snap.exists() ? snap.data() : {};
+    return {
+      id: fbUser.uid,
+      email: fbUser.email,
+      name: d.name || fbUser.displayName || fbUser.email,
+      role: d.role || 'owner',
+      verified: Boolean(fbUser.emailVerified),
+      companyId: d.companyId || null,
+      lang: d.lang || 'en',
+      createdAt: d.createdAt || now(),
+    };
   }
 
   // ---------- auth ----------
@@ -145,6 +172,7 @@ export class FirebaseAdapter {
       await this.init();
       const cred = await this._au.signInWithEmailAndPassword(this._auth, (email || '').trim().toLowerCase(), password);
       await cred.user.reload().catch(() => {});
+      await cred.user.getIdToken(true).catch(() => {});
       return this._userProfile(this._auth.currentUser || cred.user);
     },
     signOut: async () => { await this.init(); await this._au.signOut(this._auth); },
@@ -185,7 +213,19 @@ export class FirebaseAdapter {
     pendingVerifyId: () => (this._auth && this._auth.currentUser && !this._auth.currentUser.emailVerified ? this._auth.currentUser.uid : null),
     updateProfile: async (id, patch) => {
       await this.init();
-      await this._fs.setDoc(this._doc('users', id), patch, { merge: true });
+      const ref = this._doc('users', id);
+      const data = clean(patch);
+      try {
+        await this._fs.updateDoc(ref, data);
+      } catch (e) {
+        if (e && e.code === 'not-found' && this._auth.currentUser && this._auth.currentUser.uid === id) {
+          const u = this._auth.currentUser;
+          await this._fs.setDoc(ref, clean({
+            id, email: u.email, name: u.displayName || u.email,
+            role: 'owner', verified: Boolean(u.emailVerified), lang: 'en', createdAt: now(), ...data,
+          }));
+        } else throw e;
+      }
       return this._userProfile(this._auth.currentUser);
     },
     listUsers: async () => {
@@ -203,7 +243,7 @@ export class FirebaseAdapter {
   companies = {
     get: async (id) => {
       await this.init();
-      const snap = await this._fs.getDoc(this._doc('companies', id));
+      const snap = await this._getFreshDoc(this._doc('companies', id));
       return snap.exists() ? companyFromFs(snap.id, snap.data()) : null;
     },
     save: async (c) => {
@@ -216,8 +256,13 @@ export class FirebaseAdapter {
     },
     forUser: async (userId) => {
       await this.init();
-      const u = await this._fs.getDoc(this._doc('users', userId));
-      if (u.exists() && u.data().companyId) return this.companies.get(u.data().companyId);
+      try {
+        const u = await this._getFreshDoc(this._doc('users', userId));
+        if (u.exists() && u.data().companyId) {
+          const c = await this.companies.get(u.data().companyId);
+          if (c) return c;
+        }
+      } catch {}
       const q = this._fs.query(this._col('companies'), this._fs.where(`members.${userId}`, 'in', ['owner', 'accountant', 'buyer', 'admin']), this._fs.limit(1));
       const snap = await this._fs.getDocs(q);
       return snap.empty ? null : companyFromFs(snap.docs[0].id, snap.docs[0].data());

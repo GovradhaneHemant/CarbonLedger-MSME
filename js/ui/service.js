@@ -24,13 +24,34 @@ export async function loadSession() {
     }
     if (readLastActive() === null) startSessionTimestamp();
   }
-  S.company = S.user && S.user.companyId ? await repo.companies.get(S.user.companyId) : null;
-  if (S.user && S.company && S.user.role !== 'admin') {
-    const m = (S.company.members || []).find((x) => x.uid === S.user.id);
-    if (m && m.role) S.user = { ...S.user, role: m.role };
-    else if (S.company.type === 'supplier' || S.company.type === 'buyer') {
-      // User was removed from the company -> clear stale company link cleanly
-      S.company = null;
+  S.company = null;
+  if (S.user && S.user.verified) {
+    if (S.user.companyId) {
+      try { S.company = await repo.companies.get(S.user.companyId); }
+      catch (e) { console.warn('Could not load linked company:', e && e.message ? e.message : e); }
+    }
+    if (S.company && S.user.role !== 'admin') {
+      const m = (S.company.members || []).find((x) => x.uid === S.user.id);
+      if (m && m.role) S.user = { ...S.user, role: m.role };
+      else if (S.company.type === 'supplier' || S.company.type === 'buyer') {
+        // User was removed from the company -> clear stale company link cleanly
+        S.company = null;
+      }
+    }
+    // Recovery fallback: if users/{uid}.companyId was missing/stale after logout, look up membership directly.
+    if (!S.company && S.user.role !== 'admin' && repo.companies.forUser) {
+      try {
+        const found = await repo.companies.forUser(S.user.id);
+        if (found) {
+          S.company = found;
+          const m = (found.members || []).find((x) => x.uid === S.user.id);
+          if (m && m.role) S.user = { ...S.user, role: m.role };
+          if (S.user.companyId !== found.id) {
+            S.user = { ...S.user, companyId: found.id };
+            repo.auth.updateProfile(S.user.id, { companyId: found.id }).catch(() => {});
+          }
+        }
+      } catch (e) { console.warn('Company lookup fallback failed:', e && e.message ? e.message : e); }
     }
   }
   if (S.user) {
