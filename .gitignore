@@ -3,3 +3,4 @@ test-results/
 playwright-report/
 firestore-debug.log
 .firebase/
+test_pdfs/
