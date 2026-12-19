@@ -9,6 +9,7 @@ let adapter;
 if (CONFIG.BACKEND === 'local') adapter = new LocalAdapter();
 else throw new Error('FirebaseAdapter is added in Phase 2.');
 
+export { randomPassportId } from './localAdapter.js';
 export const repo = adapter;
 export const ready = adapter.init(seedLocal);
 export const isDev = () => ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) || new URLSearchParams(location.search).has('dev');

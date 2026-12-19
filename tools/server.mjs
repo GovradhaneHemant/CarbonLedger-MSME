@@ -24,6 +24,6 @@ export function start(p = port) {
   });
   return new Promise((ok) => server.listen(p, '127.0.0.1', () => ok(server)));
 }
-if (import.meta.url === `file:///${process.argv[1].replace(/\\/g, '/')}`) {
+if (process.argv[1] && import.meta.url === `file:///${process.argv[1].replace(/\\/g, '/')}`) {
   start().then(() => console.log(`CarbonLedger running at http://localhost:${port}/`));
 }

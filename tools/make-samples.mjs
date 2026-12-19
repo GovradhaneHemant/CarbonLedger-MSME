@@ -12,15 +12,18 @@ const pdf = (text, title) => {
   return Buffer.from(d.output('arraybuffer'));
 };
 const layouts = ['msedcl', 'msedcl', 'msedcl', 'bescom', 'tangedco', 'generic'];
+const bundle = {};
 const files = [];
 sampleElectricity(2025).forEach((r, i) => {
-  const lay = layouts[i % layouts.length], name = `electricity/bill_${r.ym}.pdf`;
-  writeFileSync(new URL(name, out), pdf(billText(lay, r), 'ELECTRICITY BILL - SAMPLE')); files.push(name);
+  const lay = layouts[i % layouts.length], name = `electricity/bill_${r.ym}.pdf`, buf = pdf(billText(lay, r), 'ELECTRICITY BILL - SAMPLE');
+  writeFileSync(new URL(name, out), buf); bundle[name] = buf.toString('base64'); files.push(name);
 });
-sampleFuel(2025).forEach((f, i) => {
-  const name = `fuel/diesel_${f.date}.pdf`; writeFileSync(new URL(name, out), pdf(fuelText(f), 'FUEL RECEIPT - SAMPLE')); files.push(name);
+sampleFuel(2025).forEach((f) => {
+  const name = `fuel/diesel_${f.date}.pdf`, buf = pdf(fuelText(f), 'FUEL RECEIPT - SAMPLE');
+  writeFileSync(new URL(name, out), buf); bundle[name] = buf.toString('base64'); files.push(name);
 });
 const csv = samplePurchasesCSV(2025).map((r) => r.map((c) => (/[,"]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c)).join(',')).join('\n');
-writeFileSync(new URL('tally_purchases_FY2025-26.csv', out), csv); files.push('tally_purchases_FY2025-26.csv');
+writeFileSync(new URL('tally_purchases_FY2025-26.csv', out), csv); bundle['tally_purchases_FY2025-26.csv'] = Buffer.from(csv).toString('base64'); files.push('tally_purchases_FY2025-26.csv');
 writeFileSync(new URL('manifest.json', out), JSON.stringify({ note: 'Sample files for a fictional MSME. Not real bills.', files }, null, 1));
-console.log('wrote', files.length, 'sample files');
+writeFileSync(new URL('bundle.json', out), JSON.stringify(bundle));
+console.log('wrote', files.length, 'sample files + bundle.json');

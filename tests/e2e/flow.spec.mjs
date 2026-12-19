@@ -76,6 +76,9 @@ test('full journey: register -> upload -> review -> passport -> verify -> buyer 
   await page.locator('[data-share]').first().check(); await page.waitForTimeout(400);
   await signOut(page); await quickLogin(page, 'buyer'); await page.goto('/app/#/buyer');
   await expect(page.locator('#view tbody')).toContainText('Passport shared');
+  const vhref = await page.locator('#view tbody a', { hasText: 'Verify page' }).getAttribute('href');
+  expect(vhref).toContain('/verify.html?id=');
+  expect(vhref).not.toContain('/js/verify.html');
   const csv = await dl(page, () => page.getByRole('button', { name: 'Download CSV' }).click()); expect(readFileSync(await csv.path(), 'utf8')).toContain('Sahyadri Precision');
   // buyer cannot reach supplier pages
   await page.goto('/app/#/upload'); await expect(page.locator('#view')).toContainText('Link a supplier');

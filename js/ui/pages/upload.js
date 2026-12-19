@@ -127,12 +127,20 @@ export async function render(root, { S, rerender }) {
     const btn = e.target; btn.disabled = true; const prog = $('#sprog', root);
     prog.innerHTML = `<div class="progress"><i id="sbar"></i></div><div class="small muted" id="stxt">…</div>`;
     try {
-      const man = await (await fetch(new URL('../../../samples/manifest.json', import.meta.url))).json(); let n = 0;
+      const man = await (await fetch(new URL('../../../samples/manifest.json', import.meta.url))).json(); let n = 0, bundle = null;
       await repo.records.removeSample(S.company.id);
       for (const path of man.files) {
         $('#stxt', root).textContent = path;
-        const blob = await (await fetch(new URL('../../../samples/' + path, import.meta.url))).blob();
-        const f = new File([blob], path.split('/').pop(), { type: path.endsWith('.pdf') ? 'application/pdf' : 'text/csv' });
+        const type = path.endsWith('.pdf') ? 'application/pdf' : 'text/csv';
+        let blob = null;
+        try { const res = await fetch(new URL('../../../samples/' + path, import.meta.url)); if (res.ok && res.status !== 204) blob = await res.blob(); } catch {}
+        if (!blob || !blob.size) { // Firefox PDF fetch fallback: byte-identical base64 bundle
+          bundle ||= await (await fetch(new URL('../../../samples/bundle.json', import.meta.url))).json();
+          const bin = atob(bundle[path]), bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          blob = new Blob([bytes], { type });
+        }
+        const f = new File([blob], path.split('/').pop(), { type });
         const it = await processFile(f, {}); await prepare(it);
         if (it.kind === 'ledger') await saveItem(it, { rows: it.purchases, sample: true });
         else if (it.parsed && !validate(it.kind, it.values).length) await saveItem(it, { values: it.values, sample: true });

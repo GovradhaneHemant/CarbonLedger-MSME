@@ -25,7 +25,7 @@ export async function render(root, { S }) {
   <div class="grid two">
     <section class="card" aria-labelledby="td"><h2 id="td">${t('home.todo', 'What to do next')}</h2>
       <ul style="list-style:none;padding:0;margin:0;display:grid;gap:.6rem">${todos.map(([k, txt, href]) => `<li><a class="row" href="${href}" style="text-decoration:none"><span class="badge ${k === 'warn' ? 'warn' : k === 'ok' ? 'ok' : 'info'}">${k === 'warn' ? '!' : '→'}</span><span>${esc(txt)}</span></a></li>`).join('')}</ul></section>
-    <section class="card" aria-labelledby="sn"><h2 id="sn">${t('home.snapshot', 'Snapshot')}</h2>${hasData ? `<div class="grid">
+    <section class="card" aria-labelledby="sn"><h2 id="sn">${t('home.snapshot', 'Snapshot')}</h2>${hasData ? `<div class="grid kpi-row">
       <div class="kpi"><span class="label">${t('kpi.total', 'Total emissions')}</span><span class="value">${fmtT(fp.totalKg)}</span><span class="unit">tCO₂e</span></div>
       <div class="kpi"><span class="label">${t('kpi.cost', 'Electricity bills')}</span><span class="value">${rupees(data.electricity.reduce((a, r) => a + (+r.amount || 0), 0))}</span></div>
       <div class="kpi"><span class="label">${t('kpi.complete', 'Data completeness')}</span><span class="value">${fp.completeness}%</span></div></div>` : emptyState(t('empty.nodata', 'No data yet'), t('empty.nodata.d', 'Load the sample company to explore every feature in a minute.'), `<a class="btn primary" href="#/upload">${t('tile.upload', 'Upload bills')}</a>`)}</section>

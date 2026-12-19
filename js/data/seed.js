@@ -7,12 +7,12 @@ export const ACCOUNTS = [
 ];
 
 export const BENCHMARKS = [
-  { cluster: 'Pune auto-components (Chakan/Bhosari)', sector: 'auto_parts', sizeBand: '10-25 Cr', p10: 3.2, p25: 4.6, p50: 6.4, p75: 8.8, p90: 11.5, illustrative: true },
-  { cluster: 'Nashik auto-components', sector: 'auto_parts', sizeBand: '10-25 Cr', p10: 3.0, p25: 4.4, p50: 6.1, p75: 8.5, p90: 11.0, illustrative: true },
-  { cluster: 'Tirupur textiles', sector: 'textiles', sizeBand: '10-25 Cr', p10: 5.5, p25: 7.5, p50: 10.2, p75: 13.8, p90: 17.5, illustrative: true },
-  { cluster: 'Ahmedabad chemicals', sector: 'chemicals', sizeBand: '10-25 Cr', p10: 6.0, p25: 8.5, p50: 12.0, p75: 17.0, p90: 23.0, illustrative: true },
-  { cluster: 'All India — packaging', sector: 'packaging', sizeBand: '10-25 Cr', p10: 3.5, p25: 5.0, p50: 7.2, p75: 10.0, p90: 13.0, illustrative: true },
-  { cluster: 'All India — general MSME', sector: 'other', sizeBand: '10-25 Cr', p10: 3.0, p25: 5.0, p50: 7.5, p75: 11.0, p90: 15.0, illustrative: true },
+  { cluster: 'Pune auto-components (Chakan/Bhosari)', sector: 'auto_parts', sizeBand: '10-25 Cr', p10: 0.18, p25: 0.25, p50: 0.36, p75: 0.52, p90: 0.72, illustrative: true },
+  { cluster: 'Nashik auto-components', sector: 'auto_parts', sizeBand: '10-25 Cr', p10: 0.17, p25: 0.24, p50: 0.35, p75: 0.50, p90: 0.70, illustrative: true },
+  { cluster: 'Tirupur textiles', sector: 'textiles', sizeBand: '10-25 Cr', p10: 0.35, p25: 0.50, p50: 0.72, p75: 0.98, p90: 1.30, illustrative: true },
+  { cluster: 'Ahmedabad chemicals', sector: 'chemicals', sizeBand: '10-25 Cr', p10: 0.42, p25: 0.60, p50: 0.88, p75: 1.25, p90: 1.70, illustrative: true },
+  { cluster: 'All India — packaging', sector: 'packaging', sizeBand: '10-25 Cr', p10: 0.22, p25: 0.32, p50: 0.48, p75: 0.68, p90: 0.95, illustrative: true },
+  { cluster: 'All India — general MSME', sector: 'other', sizeBand: '10-25 Cr', p10: 0.20, p25: 0.30, p50: 0.45, p75: 0.65, p90: 0.90, illustrative: true },
 ];
 
 export async function seedLocal(a) {
