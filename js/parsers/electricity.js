@@ -41,7 +41,7 @@ const GENERIC = {
   pf: [/(?:average\s*)?power\s*factor[^\d\n]{0,25}(1(?:\.0+)?|0?\.\d{1,3})/i, /\bP\.?F\.?\s*[:=\-]?\s*(1(?:\.0+)?|0?\.\d{1,3})/i],
   maxDemand: [/(?:max(?:imum)?\s*demand|recorded\s*(?:max\s*)?demand|billing\s*demand|actual\s*md|\bMD\b)[^\d\n]{0,25}NUM\s*(?:kva)?/i],
   contractDemand: [/contract(?:ed)?\s*(?:demand|load)[^\d\n]{0,25}NUM/i, /sanctioned\s*(?:demand|load)[^\d\n]{0,25}NUM/i, /मंज[ुू]र\s*भार[^\d\n]{0,15}NUM/i],
-  amount: [/(?:total\s*(?:bill\s*)?amount(?:\s*payable)?|net\s*(?:amount\s*)?payable|amount\s*payable|total\s*payable|current\s*bill\s*amount)[^\d\n]{0,25}NUM/i, /(?:दे[यप]क\s*रक्कम|पूर्णांक\s*दे[यप]क)[^\d\n]{0,20}NUM/i, /\bPay\s+₹\s*NUM/i],
+  amount: [/(?:total\s*(?:bill\s*)?amount(?:\s*payable)?|net\s*(?:amount\s*)?payable|amount\s*payable|total\s*payable|current\s*bill\s*amount)[^\d\n]{0,25}NUM/i, /(?:दे[यप]क\s*रक्कम|पूर्णांक\s*दे[यप]क)[^\d\n]{0,20}NUM/i, /\bPay\s+(?:₹|R[se]\.?)\s*NUM/i],
   energyCharges: [/energy\s*charges?[^\d\n]{0,25}NUM/i],
   demandCharges: [/(?:demand|fixed)\s*charges?[^\d\n]{0,25}NUM/i],
   pfPenalty: [/(?:power\s*factor|P\.?F\.?)\s*(?:penalty|surcharge)[^\d\n]{0,25}NUM/i, /(?:low|poor)\s*PF\s*(?:penalty|charges?)[^\d\n]{0,25}NUM/i],
@@ -121,10 +121,19 @@ export function parseElectricity(rawText) {
   if (fields.kwh == null && d && d.id === 'msedcl') {
     for (const line of text.split('\n')) {
       const m = /\b(\d{2,7})\s+(\d{2,7})\s+[^\n]{0,16}?(\d{1,6})\s+(\d{1,5})\s+(\d{1,6})\b/.exec(line);
-      if (!m) continue;
-      const curr = +m[1], prev = +m[2], units = +m[3], adj = +m[4], tot = +m[5];
-      if (curr > prev && units > 0 && (curr - prev) === units && (units + adj) === tot) {
-        fields.kwh = tot; confidence.kwh = 0.85; break;
+      if (m) {
+        const curr = +m[1], prev = +m[2], units = +m[3], adj = +m[4], tot = +m[5];
+        if (curr > prev && units > 0 && (curr - prev) === units && (units + adj) === tot) {
+          fields.kwh = tot; confidence.kwh = 0.85; break;
+        }
+      }
+      // Second strict self-check: middle unit box smudged by table border, e.g. "2510 2459 ... 0 51" where curr - prev == tot
+      const m2 = /\b(\d{3,7})\s+(\d{3,7})\s+[^\n]{0,20}\b0\s+(\d{1,6})\b/.exec(line);
+      if (m2) {
+        const curr = +m2[1], prev = +m2[2], tot = +m2[3];
+        if (curr > prev && tot > 0 && (curr - prev) === tot) {
+          fields.kwh = tot; confidence.kwh = 0.75; break;
+        }
       }
     }
   }

@@ -17,9 +17,16 @@ export async function getOcr(lang = 'eng', onProgress) {
   if (ocr && ocrLang === lang) { ocr.__cb = onProgress; return ocr; }
   if (ocr) await ocr.terminate();
   const holder = { __cb: onProgress };
+  const statusText = {
+    'loading tesseract core': 'Loading scanner…',
+    'initializing tesseract': 'Starting scanner…',
+    'loading language traineddata': 'Loading language pack…',
+    'initializing api': 'Preparing OCR…',
+    'recognizing text': 'Reading text…',
+  };
   ocr = await window.Tesseract.createWorker(lang, 1, {
     workerPath: abs('tesseract/worker.min.js'), corePath: abs('tesseract'), langPath: abs('tesseract/lang'), gzip: true,
-    logger: (m) => { if (m.status === 'recognizing text' && ocr && ocr.__cb) ocr.__cb(m.progress); }, workerBlobURL: false,
+    logger: (m) => { if (ocr && ocr.__cb && statusText[m.status]) ocr.__cb(m.progress || 0, statusText[m.status]); }, workerBlobURL: false,
   });
   ocr.__cb = onProgress; ocrLang = lang; return ocr;
 }
@@ -48,10 +55,11 @@ export function preprocess(canvas) {
 }
 async function fileToCanvas(file, maxW = 2200) {
   const bmp = await createImageBitmap(file);
-  // Upscale low-resolution bill screenshots (e.g. 600px wide) so Tesseract sees crisp ~25px+ glyphs.
-  const targetW = bmp.width < 1400 ? Math.min(bmp.width * 3, 2100) : bmp.width;
-  let s = Math.min(targetW / bmp.width, maxW / bmp.width);
-  if (bmp.height * s > 4800) s = 4800 / bmp.height;
+  // Use integer upscaling for small screenshots (e.g. 447px -> 4x, 660px -> 3x) to avoid fractional blur on thin digits.
+  let s = 1;
+  if (bmp.width < 1400) s = Math.max(2, Math.min(4, Math.floor(2000 / bmp.width)));
+  s = Math.min(s, maxW / bmp.width);
+  if (bmp.height * s > 5000) s = 5000 / bmp.height;
   const c = document.createElement('canvas'); c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s);
   const ctx = c.getContext('2d');
   ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, c.width, c.height);
@@ -89,9 +97,10 @@ async function pdfToText(buf, opts) {
 }
 
 export function classify(text, name = '') {
-  if (/\b(kwh|kvah|consumer\s*(no|number)|billing\s*period|power\s*factor|electricity)\b/i.test(text)) return 'electricity';
+  if (/\b(kwh|kvah|consumer\s*(no|number)|billing\s*period|power\s*factor|electricity|msedcl|mahadiscom|mahavitaran|bescom|tangedco|tnpdcl|tneb|tpddl|bses|uppcl|pvvnl|dvvnl|mvvnl|puvvnl|pspcl|guvnl|dgvcl|mgvcl|pgvcl|ugvcl|wbsedcl|cesc|27160000|mreg\s+\d{8,12})\b/i.test(text)) return 'electricity';
+  if (/वीज|देयक|महावितरण|युनिट|रिडिंग|ग्राहक\s*(?:क्रमांक|क्र)|बिजली|उपभोक्ता/i.test(text)) return 'electricity';
   if (/\b(diesel|hsd|petrol|lpg|png|furnace\s*oil|litre|ltr|scm|fuel)\b/i.test(text)) return 'fuel';
-  if (/electric|bill|mseb|bescom/i.test(name)) return 'electricity';
+  if (/electric|bill|mseb|msedcl|bescom|tangedco|power/i.test(name)) return 'electricity';
   return 'unknown';
 }
 
@@ -115,11 +124,40 @@ export async function processFile(file, opts = {}) {
     const r = await pdfToText(buf, opts); text = r.text; out.usedOcr = r.usedOcr; out.previewCanvas = r.preview;
   } else if (file.type.startsWith('image/') || ['jpg', 'jpeg', 'png', 'webp', 'bmp'].includes(ext)) {
     const c = await fileToCanvas(file); out.previewCanvas = c.cloneNode ? (() => { const p = document.createElement('canvas'); p.width = c.width; p.height = c.height; p.getContext('2d').drawImage(c, 0, 0); return p; })() : c;
-    text = await ocrCanvas(preprocess(c), opts); out.usedOcr = true;
+    const pre = preprocess(c);
+    text = await ocrCanvas(pre, opts); out.usedOcr = true;
+    // Hybrid fallback: when Hindi/Marathi OCR misses numeric fields like kWh (Devanagari script can confuse table digits),
+    // run an English-only digit pass on the same preprocessed image and fill only missing fields.
+    if ((opts.lang || 'eng') !== 'eng' && classify(text, file.name) === 'electricity') {
+      const p0 = parseElectricity(text);
+      if (p0.fields.kwh == null || p0.fields.amount == null || p0.fields.consumerNo == null) {
+        const engText = await ocrCanvas(pre, { ...opts, lang: 'eng' });
+        const pe = parseElectricity(engText);
+        if (pe.fields.kwh != null || pe.fields.amount != null || pe.fields.consumerNo != null) {
+          out.__engParsed = pe;
+          out.textAlt = engText;
+        }
+      }
+    }
   } else if (ext === 'txt') { text = new TextDecoder().decode(buf); }
   else { out.kind = 'unknown'; out.text = ''; out.flags.push('unsupported_file'); return out; }
   out.text = text; out.kind = classify(text, file.name);
-  if (out.kind === 'electricity') { out.parsed = parseElectricity(text); out.confidence = overallConfidence(out.parsed); }
+  if (out.kind === 'electricity') {
+    out.parsed = parseElectricity(text);
+    if (out.__engParsed) {
+      const ep = out.__engParsed;
+      for (const k of ['kwh', 'kvah', 'pf', 'amount', 'consumerNo', 'meter', 'periodStart', 'periodEnd', 'contractDemandKva', 'maxDemandKva']) {
+        if (out.parsed.fields[k] == null && ep.fields[k] != null) {
+          out.parsed.fields[k] = ep.fields[k];
+          out.parsed.confidence[k] = ep.confidence[k];
+        }
+      }
+      if (out.parsed.fields.kwh != null) out.parsed.flags = out.parsed.flags.filter((f) => f !== 'no_energy' && f !== 'only_kvah');
+      if (out.parsed.fields.periodStart != null) out.parsed.flags = out.parsed.flags.filter((f) => f !== 'no_period');
+      delete out.__engParsed;
+    }
+    out.confidence = overallConfidence(out.parsed);
+  }
   else if (out.kind === 'fuel') { out.parsed = parseFuel(text); out.confidence = overallFuelConfidence(out.parsed); }
   else { out.flags.push('unrecognised'); out.confidence = 0; }
   if (out.usedOcr) out.confidence = Math.min(out.confidence || 0, 0.9);

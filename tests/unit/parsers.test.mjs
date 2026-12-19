@@ -110,3 +110,13 @@ test('Marathi MSEDCL OCR bill (Devanagari digits, reading-row self-check, billin
   assert.equal(p.fields.periodEnd, '2022-06-30');
   assert.deepEqual(p.flags, []);
 });
+test('MSEDCL OCR fallback: smudged unit cell + Pay Re. typo', () => {
+  const txt = 'GSTIN of MSEDCL 27AAECM2933K1ZB\nJUN-2022\nMREG 012345678901\n2510 2459 om 5 0 51\nPay Re. 400';
+  const p = parseElectricity(txt);
+  assert.equal(p.discom, 'msedcl');
+  assert.equal(p.fields.consumerNo, '012345678901');
+  assert.equal(p.fields.kwh, 51);
+  assert.equal(p.fields.amount, 400);
+  assert.equal(p.fields.periodStart, '2022-06-01');
+  assert.equal(p.fields.periodEnd, '2022-06-30');
+});
