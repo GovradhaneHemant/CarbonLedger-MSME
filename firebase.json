@@ -3,6 +3,46 @@
     "rules": "firestore.rules",
     "indexes": "firestore.indexes.json"
   },
+  "hosting": {
+    "public": ".",
+    "ignore": [
+      "firebase.json",
+      ".firebaserc",
+      ".git/**",
+      ".gitignore",
+      "firestore.rules",
+      "firestore.indexes.json",
+      "firestore-debug.log",
+      "**/node_modules/**",
+      "tests/**",
+      "tools/**",
+      "docs/**",
+      "test-results/**",
+      "playwright-report/**",
+      "package.json",
+      "package-lock.json",
+      "playwright.config.mjs",
+      "start.bat",
+      "*.md",
+      "*.log"
+    ],
+    "headers": [
+      {
+        "source": "**/*.@(js|mjs|css|woff2|svg|png|wasm|gz)",
+        "headers": [
+          { "key": "Cache-Control", "value": "public, max-age=604800" }
+        ]
+      },
+      {
+        "source": "**/*.html",
+        "headers": [
+          { "key": "Cache-Control", "value": "no-cache" },
+          { "key": "X-Content-Type-Options", "value": "nosniff" },
+          { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" }
+        ]
+      }
+    ]
+  },
   "emulators": {
     "auth": {
       "port": 9099,

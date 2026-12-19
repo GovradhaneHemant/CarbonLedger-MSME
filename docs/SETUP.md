@@ -11,7 +11,9 @@ No billing, Blaze upgrade, Storage, Functions, Realtime Database, FCM, or Analyt
 - **Google Account:** `carbonledger.app@gmail.com`
 - **Firestore Database:** `(default)` Standard / Native edition, region **`asia-south1` (Mumbai)**
 - **Auth Provider:** Email/Password (Email link disabled)
-- **Config File:** [`js/firebase-config.js`](../js/firebase-config.js) and [`.firebaserc`](../.firebaserc)
+- **Authorized Domains:** `localhost`, `carbonledger-msme.firebaseapp.com`, `carbonledger-msme.web.app`
+- **Hosting URLs:** `https://carbonledger-msme.web.app` and `https://carbonledger-msme.firebaseapp.com` (initialized, waiting for first deploy)
+- **Config File:** [`js/firebase-config.js`](../js/firebase-config.js), [`.firebaserc`](../.firebaserc), and [`firebase.json`](../firebase.json)
 
 ---
 
@@ -41,11 +43,17 @@ To protect the app, users can **never** self-assign `role: "admin"`.
 
 ---
 
-## Deploying Rules / Indexes via CLI (Optional)
-If you want to deploy future edits to `firestore.rules` or `firestore.indexes.json` from PowerShell:
+## Deploying Hosting, Rules & Indexes via CLI
+Run once to add `carbonledger.app@gmail.com` to Firebase CLI on this PC, then deploy:
 ```powershell
-firebase login:add          # sign in with carbonledger.app@gmail.com once
-firebase deploy --only firestore --project carbonledger-msme
+firebase login:add          # sign in with carbonledger.app@gmail.com in your browser
+firebase deploy --only hosting --project carbonledger-msme
+```
+*(Or deploy everything together: `firebase deploy --only hosting,firestore --project carbonledger-msme`.)*
+
+If `rescuelink.india@gmail.com` is still your default CLI account, switch once with:
+```powershell
+firebase login:use carbonledger.app@gmail.com
 ```
 
 ## Running Security Rules Tests (Free Emulator)
