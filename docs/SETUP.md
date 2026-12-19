@@ -11,8 +11,10 @@ No billing, Blaze upgrade, Storage, Functions, Realtime Database, FCM, or Analyt
 - **Google Account:** `carbonledger.app@gmail.com`
 - **Firestore Database:** `(default)` Standard / Native edition, region **`asia-south1` (Mumbai)**
 - **Auth Provider:** Email/Password (Email link disabled)
-- **Authorized Domains:** `localhost`, `carbonledger-msme.firebaseapp.com`, `carbonledger-msme.web.app`
-- **Hosting URLs:** `https://carbonledger-msme.web.app` and `https://carbonledger-msme.firebaseapp.com` (initialized, waiting for first deploy)
+- **Authorized Domains:** `localhost`, `carbonledger-msme.firebaseapp.com`, `carbonledger-msme.web.app`, `carbonledger.web.app`
+- **Hosting URLs:**
+  - **Primary (easy, no dash):** `https://carbonledger.web.app` (also `https://carbonledger.firebaseapp.com`)
+  - **Default site:** `https://carbonledger-msme.web.app` (also `https://carbonledger-msme.firebaseapp.com`)
 - **Config File:** [`js/firebase-config.js`](../js/firebase-config.js), [`.firebaserc`](../.firebaserc), and [`firebase.json`](../firebase.json)
 
 ---

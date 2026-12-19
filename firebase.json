@@ -4,6 +4,7 @@
     "indexes": "firestore.indexes.json"
   },
   "hosting": {
+    "site": "carbonledger",
     "public": ".",
     "ignore": [
       "firebase.json",
