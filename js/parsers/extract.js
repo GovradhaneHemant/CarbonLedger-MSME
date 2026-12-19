@@ -24,19 +24,39 @@ export async function getOcr(lang = 'eng', onProgress) {
   ocr.__cb = onProgress; ocrLang = lang; return ocr;
 }
 
-/** Grayscale + contrast stretch (+ light threshold) for photos before OCR. */
+/** Grayscale + smooth percentile contrast stretch (keeps thin digits and Devanagari matras sharp). */
 export function preprocess(canvas) {
   const ctx = canvas.getContext('2d'), img = ctx.getImageData(0, 0, canvas.width, canvas.height), d = img.data;
-  let lo = 255, hi = 0;
-  for (let i = 0; i < d.length; i += 4) { const g = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; d[i] = d[i + 1] = d[i + 2] = g; if (g < lo) lo = g; if (g > hi) hi = g; }
-  const span = Math.max(1, hi - lo);
-  for (let i = 0; i < d.length; i += 4) { const v = ((d[i] - lo) / span) * 255; const c = v < 140 ? Math.max(0, v - 30) : Math.min(255, v + 30); d[i] = d[i + 1] = d[i + 2] = c; }
+  const hist = new Uint32Array(256);
+  const pxCount = d.length / 4;
+  for (let i = 0; i < d.length; i += 4) {
+    const g = Math.round(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]);
+    d[i] = d[i + 1] = d[i + 2] = g;
+    hist[g]++;
+  }
+  let acc = 0, lo = 0, hi = 255;
+  const loT = pxCount * 0.01, hiT = pxCount * 0.99;
+  for (let i = 0; i < 256; i++) { acc += hist[i]; if (acc >= loT) { lo = i; break; } }
+  acc = 0;
+  for (let i = 255; i >= 0; i--) { acc += hist[i]; if (acc >= pxCount - hiT) { hi = i; break; } }
+  const span = Math.max(20, hi - lo);
+  for (let i = 0; i < d.length; i += 4) {
+    const v = Math.max(0, Math.min(255, Math.round(((d[i] - lo) / span) * 255)));
+    d[i] = d[i + 1] = d[i + 2] = v;
+  }
   ctx.putImageData(img, 0, 0); return canvas;
 }
 async function fileToCanvas(file, maxW = 2200) {
-  const bmp = await createImageBitmap(file); const s = Math.min(1, maxW / bmp.width);
+  const bmp = await createImageBitmap(file);
+  // Upscale low-resolution bill screenshots (e.g. 600px wide) so Tesseract sees crisp ~25px+ glyphs.
+  const targetW = bmp.width < 1400 ? Math.min(bmp.width * 3, 2100) : bmp.width;
+  let s = Math.min(targetW / bmp.width, maxW / bmp.width);
+  if (bmp.height * s > 4800) s = 4800 / bmp.height;
   const c = document.createElement('canvas'); c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s);
-  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); return c;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, c.width, c.height);
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(bmp, 0, 0, c.width, c.height); return c;
 }
 async function ocrCanvas(canvas, opts) {
   const w = await getOcr(opts.lang || 'eng', opts.onProgress);

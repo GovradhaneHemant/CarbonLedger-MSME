@@ -4,11 +4,13 @@ import { toISODate } from '../core/csv.js';
 const NUM = '([0-9][0-9,]*(?:\\.[0-9]+)?)';
 const num = (s) => { const n = parseFloat(String(s).replace(/,/g, '')); return Number.isFinite(n) ? n : null; };
 
-/** Fix common OCR noise before parsing. */
+/** Fix common OCR noise and Devanagari digits before parsing. */
 export function normalizeText(t) {
   return String(t || '')
+    .replace(/[\u0966-\u096F]/g, (c) => String(c.charCodeAt(0) - 0x0966))
     .replace(/\r/g, '\n')
     .replace(/[ \t\u00a0]+/g, ' ')
+    .replace(/(\d{1,2})\s*-\s*([A-Za-z]{3,9})\s*-\s*(\d{2,4})/g, '$1-$2-$3')
     .replace(/(?<=\d)[Oo](?=[\d,.])/g, '0').replace(/(?<=[\d,.])[Oo](?=\d)/g, '0')
     .replace(/(?<=\d)[lI](?=\d)/g, '1')
     .replace(/k\s*V\s*A\s*h/gi, 'kVAh').replace(/k\s*W\s*h/gi, 'kWh')
@@ -17,7 +19,12 @@ export function normalizeText(t) {
 
 // Pluggable DISCOM parsers: detect + extra label patterns tried BEFORE the generic ones.
 export const DISCOMS = [
-  { id: 'msedcl', name: 'MSEDCL', state: 'Maharashtra', detect: /maharashtra state electricity|msedcl|mahavitaran/i, consumer: [/consumer\s*(?:no|number)\.?\s*[:\-]?\s*(\d{9,12})/i], kwh: [/billed\s+units?\s*\(?kwh\)?\s*[:=\-]?\s*NUM/i] },
+  {
+    id: 'msedcl', name: 'MSEDCL', state: 'Maharashtra',
+    detect: /maharashtra state electricity|msedcl|mahavitaran|mahadiscom|महावितरण/i,
+    consumer: [/consumer\s*(?:no|number)\.?\s*[:\-]?\s*(\d{9,12})/i, /ग्राहक\s*(?:क्रमांक|क्र)\.?\s*[:\-]?\s*(\d{9,12})/i, /\bMREG\s+(\d{9,12})\b/i],
+    kwh: [/billed\s+units?\s*\(?kwh\)?\s*[:=\-]?\s*NUM/i, /(?:एकूण\s*)?युनिट[^\d\n]{0,12}NUM/i],
+  },
   { id: 'bescom', name: 'BESCOM', state: 'Karnataka', detect: /bangalore electricity|bescom/i, consumer: [/\bRR\s*(?:no|number)\.?\s*[:\-]?\s*([A-Z0-9]{5,14})/i, /account\s*id\s*[:\-]?\s*(\d{8,12})/i], kwh: [/consumption\s*\(?kwh\)?\s*[:=\-]?\s*NUM/i] },
   { id: 'tangedco', name: 'TANGEDCO / TNPDCL', state: 'Tamil Nadu', detect: /tamil\s*nadu\s*(?:generation|power)|tangedco|tnpdcl|tneb/i, consumer: [/service\s*(?:connection\s*)?(?:no|number)\.?\s*[:\-]?\s*([0-9\-/ ]{8,18})/i], kwh: [/units\s*consumed\s*\(?kwh\)?\s*[:=\-]?\s*NUM/i] },
   { id: 'tpddl', name: 'TPDDL / BSES', state: 'Delhi', detect: /tata\s*power\s*delhi|tpddl|bses\s*(?:rajdhani|yamuna)/i, consumer: [/\bCA\s*(?:no|number)\.?\s*[:\-]?\s*(\d{8,12})/i] },
@@ -28,13 +35,13 @@ export const DISCOMS = [
 
 const GENERIC = {
   consumer: [/consumer\s*(?:no|number|id)\.?\s*[:\-]?\s*([A-Z0-9][A-Z0-9\-/]{5,17})/i, /(?:service|account|CA|RR)\s*(?:no|number)\.?\s*[:\-]?\s*([A-Z0-9][A-Z0-9\-/]{5,17})/i],
-  meter: [/meter\s*(?:no|number|sl\.?\s*no)\.?\s*[:\-]?\s*([A-Z0-9][A-Z0-9\-/]{3,17})/i],
+  meter: [/meter\s*(?:no|number|sl\.?\s*no)\.?\s*[:\-]?\s*([A-Z0-9][A-Z0-9\-/]{3,17})/i, /मीटर\s*(?:क्रमांक|क्र)\.?\s*[:\-]?\s*([A-Z0-9][A-Z0-9\-/]{5,17})/i],
   kvah: [/(?:billed|consumption|units?|energy|apparent)[^\n\d]{0,30}\(?kvah\)?\s*[:=\-]?\s*NUM/i, /kvah[^\n\d]{0,25}NUM/i],
   kwh: [/(?:active\s*energy|billed\s*units?|units?\s*consumed|energy\s*consumption|consumption|import)[^\n\dk]{0,20}\(?kwh\)?\s*[:=\-]?\s*NUM/i, /(?:active\s*energy)[^\n\d]{0,25}NUM\s*kwh/i, /\bkwh\b(?!\s*h)[^\n\d]{0,25}NUM/i, /NUM\s*kwh\b/i],
   pf: [/(?:average\s*)?power\s*factor[^\d\n]{0,25}(1(?:\.0+)?|0?\.\d{1,3})/i, /\bP\.?F\.?\s*[:=\-]?\s*(1(?:\.0+)?|0?\.\d{1,3})/i],
   maxDemand: [/(?:max(?:imum)?\s*demand|recorded\s*(?:max\s*)?demand|billing\s*demand|actual\s*md|\bMD\b)[^\d\n]{0,25}NUM\s*(?:kva)?/i],
-  contractDemand: [/contract(?:ed)?\s*(?:demand|load)[^\d\n]{0,25}NUM/i, /sanctioned\s*(?:demand|load)[^\d\n]{0,25}NUM/i],
-  amount: [/(?:total\s*(?:bill\s*)?amount(?:\s*payable)?|net\s*(?:amount\s*)?payable|amount\s*payable|total\s*payable|current\s*bill\s*amount)[^\d\n]{0,25}NUM/i],
+  contractDemand: [/contract(?:ed)?\s*(?:demand|load)[^\d\n]{0,25}NUM/i, /sanctioned\s*(?:demand|load)[^\d\n]{0,25}NUM/i, /मंज[ुू]र\s*भार[^\d\n]{0,15}NUM/i],
+  amount: [/(?:total\s*(?:bill\s*)?amount(?:\s*payable)?|net\s*(?:amount\s*)?payable|amount\s*payable|total\s*payable|current\s*bill\s*amount)[^\d\n]{0,25}NUM/i, /(?:दे[यप]क\s*रक्कम|पूर्णांक\s*दे[यप]क)[^\d\n]{0,20}NUM/i, /\bPay\s+₹\s*NUM/i],
   energyCharges: [/energy\s*charges?[^\d\n]{0,25}NUM/i],
   demandCharges: [/(?:demand|fixed)\s*charges?[^\d\n]{0,25}NUM/i],
   pfPenalty: [/(?:power\s*factor|P\.?F\.?)\s*(?:penalty|surcharge)[^\d\n]{0,25}NUM/i, /(?:low|poor)\s*PF\s*(?:penalty|charges?)[^\d\n]{0,25}NUM/i],
@@ -60,6 +67,25 @@ export function extractPeriod(text) {
   for (const p of pats) {
     const m = p.exec(text);
     if (m) { const a = toISODate(m[1]), b = toISODate(m[2]); if (a && b && a <= b) return { start: a, end: b }; }
+  }
+  // Marathi MSEDCL reading-date fallback: मागील रिडिंग दिनांक (start) -> चालू/चालु रिडिंग दिनांक (end)
+  const prevM = new RegExp(`(?:मागील|prev(?:ious)?)\\s*(?:रिडिंग|रिढिंग|रीडिंग|reading)\\s*(?:दिनांक|date)?[^\\d\\n]{0,12}${DATE}`, 'i').exec(text);
+  const currM = new RegExp(`(?:चालू|चालु|curr(?:ent)?)\\s*(?:रिडिंग|रिढिंग|रीडिंग|reading)\\s*(?:दिनांक|date)?[^\\d\\n]{0,12}${DATE}`, 'i').exec(text);
+  if (prevM && currM) {
+    const a = toISODate(prevM[1]), b = toISODate(currM[1]);
+    if (a && b && a <= b) return { start: a, end: b };
+  }
+  // Single billing month fallback (e.g. "JUN-2022" in MSEDCL bill header)
+  const MONS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+  const bm = new RegExp(`(?:bill\\s*month|माहे|पुरवठा\\s*देयक)[^A-Za-z\\d\\n]{0,12}(${MON})[\\s\\-]*(\\d{4})`, 'i').exec(text)
+    || new RegExp(`\\b(${MON})-(20\\d{2})\\b`, 'i').exec(text.slice(0, 450));
+  if (bm) {
+    const m = MONS[bm[1].slice(0, 3).toLowerCase()], y = Number(bm[2]);
+    if (m >= 1 && m <= 12 && y >= 2000 && y <= 2100) {
+      const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+      const mm = String(m).padStart(2, '0');
+      return { start: `${y}-${mm}-01`, end: `${y}-${mm}-${String(last).padStart(2, '0')}` };
+    }
   }
   return null;
 }
@@ -90,6 +116,18 @@ export function parseElectricity(rawText) {
   for (const k of ['maxDemand', 'contractDemand', 'amount', 'energyCharges', 'demandCharges', 'pfPenalty', 'pfIncentive', 'todPeakUnits', 'dgUnits']) setNum(k);
   if ('maxDemand' in fields) { fields.maxDemandKva = fields.maxDemand; confidence.maxDemandKva = confidence.maxDemand; delete fields.maxDemand; delete confidence.maxDemand; }
   if ('contractDemand' in fields) { fields.contractDemandKva = fields.contractDemand; confidence.contractDemandKva = confidence.contractDemand; delete fields.contractDemand; delete confidence.contractDemand; }
+
+  // MSEDCL reading-row self-check: "<curr> <prev> [mf/ocr] <units> <adj> <total>" where (curr - prev) == units & units + adj == total
+  if (fields.kwh == null && d && d.id === 'msedcl') {
+    for (const line of text.split('\n')) {
+      const m = /\b(\d{2,7})\s+(\d{2,7})\s+[^\n]{0,16}?(\d{1,6})\s+(\d{1,5})\s+(\d{1,6})\b/.exec(line);
+      if (!m) continue;
+      const curr = +m[1], prev = +m[2], units = +m[3], adj = +m[4], tot = +m[5];
+      if (curr > prev && units > 0 && (curr - prev) === units && (units + adj) === tot) {
+        fields.kwh = tot; confidence.kwh = 0.85; break;
+      }
+    }
+  }
 
   // INDIA BILL RULE: carbon uses kWh only.
   if (fields.kwh == null) {
