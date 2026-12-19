@@ -1,7 +1,7 @@
 // Login / register / verify / forgot / onboarding screens.
 import { repo, isDev } from '../data/repository.js';
 import { ACCOUNTS } from '../data/seed.js';
-import { $, esc, toast, logoMark } from './dom.js';
+import { $, esc, toast, logoMark, withBtnLoad } from './dom.js';
 import { t } from './i18n.js';
 import { S, loadSession } from './service.js';
 
@@ -23,7 +23,7 @@ const shell = (inner) => `<main class="auth page" id="main">
         <li>English, हिन्दी &amp; मराठी</li>
       </ul>
     </div>
-    <p class="auth-foot">Aligned to BRSR Core value-chain reporting fields · Free Spark cloud or offline mode</p>
+    <p class="auth-foot">Evidence-linked · Privacy-first · Built for Indian MSMEs</p>
   </aside>
   <section class="auth-main"><div class="auth-form stack"><a href="../index.html" class="row auth-mobile-brand" style="text-decoration:none;color:inherit">${logoMark()}<strong style="font-size:var(--fs-l)">CarbonLedger <span class="muted" style="font-weight:400">MSME</span></strong></a>${inner}</div></section>
 </main>`;
@@ -40,10 +40,10 @@ export function renderLogin(root, go) {
   </form>
   <div class="row between small"><a href="#/forgot">${t('auth.forgot', 'Forgot password?')}</a><a href="#/register">${t('auth.create', 'Create an account')}</a></div>
   <div class="privacy"><span>${t('privacy.short', 'Your bills are read inside this browser and never uploaded.')}</span></div>
-  ${dev ? `<details class="dev-panel" open><summary>${t('auth.quick', 'Quick login (development only)')}</summary><div class="stack" style="margin-top:.75rem">${ACCOUNTS.map((a, i) => `<button class="btn small" data-q="${i}">${esc(a.name)} — ${esc(a.role)}</button>`).join('')}</div></details>` : `<p class="small center"><a href="?backend=local#/login">Try offline sample company</a></p>`}`);
-  const login = async (email, pw) => { try { await repo.auth.signIn(email, pw); await loadSession(); go(S.user.verified ? '#/home' : '#/verify'); } catch (e) { $('#msg', root).textContent = e.message; } };
-  $('#f', root).addEventListener('submit', (e) => { e.preventDefault(); login($('#email', root).value, $('#password', root).value); });
-  root.querySelectorAll('[data-q]').forEach((b) => b.addEventListener('click', () => { const a = ACCOUNTS[b.dataset.q]; login(a.email, a.password); }));
+  ${dev ? `<details class="dev-panel" open><summary>${t('auth.quick', 'Quick login (local only)')}</summary><div class="stack" style="margin-top:.75rem">${ACCOUNTS.map((a, i) => `<button class="btn small" data-q="${i}">${esc(a.name)} — ${esc(a.role)}</button>`).join('')}</div></details>` : ''}`);
+  const login = async (email, pw, btn) => { await withBtnLoad(btn, t('auth.signingin', 'Signing in…'), async () => { try { await repo.auth.signIn(email, pw); await loadSession(); go(S.user.verified ? '#/home' : '#/verify'); } catch (e) { $('#msg', root).textContent = e.message; } }); };
+  $('#f', root).addEventListener('submit', (e) => { e.preventDefault(); login($('#email', root).value, $('#password', root).value, e.submitter || $('button[type="submit"]', root)); });
+  root.querySelectorAll('[data-q]').forEach((b) => b.addEventListener('click', () => { const a = ACCOUNTS[b.dataset.q]; login(a.email, a.password, b); }));
 }
 
 export function renderRegister(root, go) {
@@ -58,30 +58,49 @@ export function renderRegister(root, go) {
   </form><p class="small"><a href="#/login">${t('auth.have', 'Already have an account? Sign in')}</a></p>`);
   $('#f', root).addEventListener('submit', async (e) => {
     e.preventDefault();
-    try { await repo.auth.signUp({ name: $('#name', root).value.trim(), email: $('#email', root).value, password: $('#password', root).value, role: $('#role', root).value });
-      await repo.auth.signIn($('#email', root).value, $('#password', root).value); await loadSession(); go('#/verify');
-    } catch (err) { $('#msg', root).textContent = err.message; }
+    const btn = e.submitter || $('button[type="submit"]', root);
+    await withBtnLoad(btn, t('auth.creating', 'Creating account…'), async () => {
+      try {
+        await repo.auth.signUp({ name: $('#name', root).value.trim(), email: $('#email', root).value, password: $('#password', root).value, role: $('#role', root).value });
+        await repo.auth.signIn($('#email', root).value, $('#password', root).value);
+        await loadSession();
+        go('#/verify');
+      } catch (err) { $('#msg', root).textContent = err.message; }
+    });
   });
 }
 
 export function renderVerify(root, go) {
+  const isLocal = repo.kind === 'local';
   root.innerHTML = shell(`<h1>${t('auth.verify', 'Verify your email')}</h1>
   <p>${t('auth.verifytext', 'We sent a verification link to')} <strong>${esc(S.user ? S.user.email : '')}</strong>.</p>
-  <div class="alert info small">${t('auth.simulated', 'This is a local simulation: no real email is sent. Click below to act as the link in that email.')}</div>
-  <button class="btn primary" id="v">${t('auth.openlink', 'Open verification link')}</button>
+  <div class="alert info small">${isLocal ? t('auth.simulated', 'This is a local simulation: no real email is sent. Click below to act as the link in that email.') : t('auth.checkinbox', 'Open your inbox (and spam folder), click the verification link, then press the button below.')}</div>
+  <div id="msg" class="err" role="alert"></div>
+  <button class="btn primary" id="v">${isLocal ? t('auth.openlink', 'Open verification link') : t('auth.verifiedbtn', 'I have verified my email')}</button>
   <button class="btn ghost" id="out">${t('nav.signout', 'Sign out')}</button>`);
-  $('#v', root).onclick = async () => { await repo.auth.verifyEmail(S.user.id); await loadSession(); toast(t('auth.verified', 'Email verified')); go(S.company ? '#/home' : '#/onboarding'); };
+  $('#v', root).onclick = async (e) => {
+    await withBtnLoad(e.currentTarget, t('auth.checking', 'Checking…'), async () => {
+      try { await repo.auth.verifyEmail(S.user.id); await loadSession(); toast(t('auth.verified', 'Email verified')); go(S.company ? '#/home' : '#/onboarding'); }
+      catch (err) { $('#msg', root).textContent = err.message; }
+    });
+  };
   $('#out', root).onclick = async () => { await repo.auth.signOut(); await loadSession(); go('#/login'); };
 }
 
 export function renderForgot(root, go) {
   root.innerHTML = shell(`<h1>${t('auth.reset', 'Reset password')}</h1>
-  <form id="f" class="stack">${field('email', t('auth.email', 'Email'), '', 'email', 'required')}<div id="msg" role="status" class="small"></div><button class="btn primary">${t('auth.sendlink', 'Send reset link')}</button></form>
+  <form id="f" class="stack">${field('email', t('auth.email', 'Email'), '', 'email', 'required')}<div id="msg" role="status" class="small"></div><button class="btn primary" type="submit">${t('auth.sendlink', 'Send reset link')}</button></form>
   <p class="small"><a href="#/login">${t('auth.back', 'Back to sign in')}</a></p>`);
   $('#f', root).addEventListener('submit', async (e) => {
-    e.preventDefault(); const r = await repo.auth.sendPasswordReset($('#email', root).value);
-    $('#msg', root).innerHTML = r.token ? `<div class="alert info">${t('auth.simulated2', 'Simulated email sent. Choose a new password:')}</div><div class="field"><label for="np">${t('auth.newpw', 'New password')}</label><input id="np" type="password" minlength="8"></div><button type="button" class="btn" id="setpw">${t('common.save', 'Save')}</button>` : `<div class="alert">${t('auth.ifexists', 'If that email exists, a reset link has been sent.')}</div>`;
-    const b = $('#setpw', root); if (b) b.onclick = async () => { try { await repo.auth.resetPassword(r.token, $('#np', root).value); toast(t('auth.pwset', 'Password updated')); go('#/login'); } catch (er) { toast(er.message, 'bad'); } };
+    e.preventDefault();
+    const btn = e.submitter || $('button[type="submit"]', root);
+    await withBtnLoad(btn, t('auth.sending', 'Sending…'), async () => {
+      try {
+        const r = await repo.auth.sendPasswordReset($('#email', root).value);
+        $('#msg', root).innerHTML = r.token ? `<div class="alert info">${t('auth.simulated2', 'Simulated email sent. Choose a new password:')}</div><div class="field"><label for="np">${t('auth.newpw', 'New password')}</label><input id="np" type="password" minlength="8"></div><button type="button" class="btn" id="setpw">${t('common.save', 'Save')}</button>` : `<div class="alert ok">${t('auth.ifexists', 'If that email exists, a reset link has been sent. Please check your inbox.')}</div>`;
+        const b = $('#setpw', root); if (b) b.onclick = async () => { try { await repo.auth.resetPassword(r.token, $('#np', root).value); toast(t('auth.pwset', 'Password updated')); go('#/login'); } catch (er) { toast(er.message, 'bad'); } };
+      } catch (err) { $('#msg', root).innerHTML = `<div class="alert bad">${esc(err.message)}</div>`; }
+    });
   });
 }
 
@@ -105,8 +124,11 @@ export function renderOnboarding(root, go) {
       e.preventDefault(); collect(); const m = $('#msg', root);
       if (step === 0) { if (!v.name) return (m.textContent = t('ob.needname', 'Enter the company name.')); if (!isBuyer && v.gstin && !GSTIN_RE.test(v.gstin)) return (m.textContent = t('ob.badgstin', 'GSTIN format looks wrong (15 characters).')); }
       if (step < steps.length - 1) { step++; return draw(); }
-      const c = await repo.companies.save({ ...v, type: isBuyer ? 'buyer' : 'supplier', revenue: Number(v.revenue) || 0, output: Number(v.output) || 0, onboarded: true, members: [{ uid: S.user.id, role: S.user.role, email: S.user.email, name: S.user.name }] });
-      await repo.auth.updateProfile(S.user.id, { companyId: c.id }); await loadSession(); go('#/home');
+      const btn = e.submitter || $('button.primary', root);
+      await withBtnLoad(btn, t('auth.saving', 'Setting up…'), async () => {
+        const c = await repo.companies.save({ ...v, type: isBuyer ? 'buyer' : 'supplier', revenue: Number(v.revenue) || 0, output: Number(v.output) || 0, onboarded: true, members: [{ uid: S.user.id, role: S.user.role, email: S.user.email, name: S.user.name }] });
+        await repo.auth.updateProfile(S.user.id, { companyId: c.id }); await loadSession(); go('#/home');
+      });
     });
   };
   const collect = () => { for (const k of ['name', 'gstin', 'state', 'discom', 'sector', 'cluster', 'revenue', 'output', 'outputUnit']) { const el = $('#' + k, root); if (el) v[k] = k === 'gstin' ? el.value.toUpperCase().trim() : el.value; } const fy = $('#fy', root); if (fy) v.fyStart = Number(fy.value); };

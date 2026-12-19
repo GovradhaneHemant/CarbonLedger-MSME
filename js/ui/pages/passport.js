@@ -1,5 +1,5 @@
 import { repo, S, footprintFor, canEdit } from '../service.js';
-import { $, $$, esc, emptyState, toast, download, sha256, loadZip } from '../dom.js';
+import { $, $$, esc, emptyState, toast, download, sha256, loadZip, withBtnLoad } from '../dom.js';
 import { t } from '../i18n.js';
 import { buildPassportPayload, payloadHash } from '../../core/passport.js';
 import { randomPassportId } from '../../data/repository.js';
@@ -19,8 +19,7 @@ export async function render(root, { rerender }) {
   <section class="card"><h2>${t('pp.zip.t', 'Evidence pack')}</h2><p class="muted small">${t('pp.zip.d', 'Choose the original bill files from your computer. Files whose fingerprint matches the passport are bundled with the PDF and JSON in one ZIP. Nothing is uploaded.')}</p><label class="btn" for="zf">${t('pp.zip.pick', 'Choose original files')}</label><input class="sr-only" id="zf" type="file" multiple><span class="small muted" id="zn"></span></section></div>`;
   let picked = []; $('#zf', root).onchange = (e) => { picked = [...e.target.files]; $('#zn', root).textContent = ` ${picked.length} ${t('pp.files', 'files selected')}`; };
   const gen = $('#gen', root);
-  if (gen) gen.onclick = async () => {
-    gen.disabled = true;
+  if (gen) gen.onclick = () => withBtnLoad(gen, t('common.generating', 'Generating passport…'), async () => {
     try {
       const editLog = await repo.editLog.list(S.company.id), plan = await repo.upgrades.list(S.company.id);
       const docs = data.documents.filter((d) => [...data.electricity, ...data.fuel, ...data.purchases].some((r) => r.docId === d.id));
@@ -31,16 +30,16 @@ export async function render(root, { rerender }) {
       const { passportPdf } = await import('../pdf.js'); const pdf = await passportPdf(payload);
       download(`passport-${id}.pdf`, pdf.output('blob')); setTimeout(() => download(`passport-${id}.json`, new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })), 400);
       toast(t('pp.done', 'Passport created')); setTimeout(rerender, 900);
-    } catch (e) { console.error(e); toast(e.message, 'bad'); gen.disabled = false; }
-  };
-  $$('[data-pdf]', root).forEach((b) => (b.onclick = async () => { const p = list.find((x) => x.id === b.dataset.pdf); const { passportPdf } = await import('../pdf.js'); download(`passport-${p.id}.pdf`, (await passportPdf(p.public)).output('blob')); }));
+    } catch (e) { console.error(e); toast(e.message, 'bad'); }
+  });
+  $$('[data-pdf]', root).forEach((b) => (b.onclick = () => withBtnLoad(b, 'PDF…', async () => { const p = list.find((x) => x.id === b.dataset.pdf); const { passportPdf } = await import('../pdf.js'); download(`passport-${p.id}.pdf`, (await passportPdf(p.public)).output('blob')); })));
   $$('[data-json]', root).forEach((b) => (b.onclick = () => { const p = list.find((x) => x.id === b.dataset.json); download(`passport-${p.id}.json`, new Blob([JSON.stringify(p.public, null, 2)], { type: 'application/json' })); }));
-  $$('[data-zip]', root).forEach((b) => (b.onclick = async () => {
+  $$('[data-zip]', root).forEach((b) => (b.onclick = () => withBtnLoad(b, t('common.zipping', 'Packing…'), async () => {
     const p = list.find((x) => x.id === b.dataset.zip), JSZip = await loadZip(), zip = new JSZip(), { passportPdf } = await import('../pdf.js');
     zip.file(`passport-${p.id}.pdf`, (await passportPdf(p.public)).output('arraybuffer')); zip.file(`passport-${p.id}.json`, JSON.stringify(p.public, null, 2));
     const known = new Set(p.public.documents.map((d) => d.sha256)); let n = 0;
     for (const f of picked) { const buf = await f.arrayBuffer(); if (known.has(await sha256(buf))) { zip.file('evidence/' + f.name, buf); n++; } }
     download(`evidence-pack-${p.id}.zip`, await zip.generateAsync({ type: 'blob' })); toast(t('pp.zip.ok', 'Evidence pack ready ({n} original files included)', { n }));
-  }));
+  })));
   $$('[data-share]', root).forEach((c) => (c.onchange = async () => { const [pid, bid] = c.dataset.share.split(':'); await repo.passports.share(pid, bid, c.checked); toast(t('common.saved', 'Saved')); }));
 }

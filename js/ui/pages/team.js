@@ -1,5 +1,5 @@
 import { repo } from '../service.js';
-import { esc, toast, formDialog, confirmDialog } from '../dom.js';
+import { esc, toast, formDialog, confirmDialog, withBtnLoad } from '../dom.js';
 import { t } from '../i18n.js';
 
 export async function render(root, { S, rerender }) {
@@ -11,7 +11,7 @@ export async function render(root, { S, rerender }) {
   <section class="card"><h2>${t('team.invite', 'Invite code for buyers')}</h2><p class="muted">${t('team.invite.d', 'Give this code to a buyer so they can link you as a supplier. You choose which passports to share.')}</p><div id="inv"></div><button class="btn" id="gen">${t('team.gen', 'Create invite code')}</button></section></div>`;
   const drawInv = async () => { const l = (await repo.invites.listForCompany(S.company.id)).filter((i) => !i.used); root.querySelector('#inv').innerHTML = l.map((i) => `<p><code class="hash" style="font-size:var(--fs-l)">${esc(i.id)}</code></p>`).join(''); };
   drawInv();
-  root.querySelector('#gen').onclick = async () => { await repo.invites.create(S.company.id); drawInv(); };
+  root.querySelector('#gen').onclick = (e) => withBtnLoad(e.currentTarget, t('common.creating', 'Creating…'), async () => { await repo.invites.create(S.company.id); await drawInv(); });
   const add = root.querySelector('#add');
   if (add) add.onclick = async () => {
     const v = await formDialog({ title: t('team.add', 'Add member'), bodyHtml: `<div class="field"><label for="e">${t('auth.email', 'Email')}</label><input id="e" name="email" type="email" required></div><div class="field"><label for="r">${t('team.role', 'Role')}</label><select id="r" name="role"><option value="accountant">${t('role.accountant', 'Accountant')}</option><option value="owner">${t('role.owner', 'MSME Owner')}</option></select></div>` });

@@ -1,5 +1,5 @@
 import { repo, S, footprintFor, upgradeContext, rankAll, evaluateSet, readiness, canEdit } from '../service.js';
-import { $, $$, esc, emptyState, fmtN, fmtT, loadChart, cssVar, toast, download } from '../dom.js';
+import { $, $$, esc, emptyState, fmtN, fmtT, loadChart, cssVar, toast, download, withBtnLoad } from '../dom.js';
 import { t } from '../i18n.js';
 import { rupees } from '../../core/units.js';
 import { ORDER, projectEmissions } from '../../core/upgrades.js';
@@ -10,7 +10,7 @@ const wrap = (s, n) => s.split(' ').reduce((l, w) => { const last = l[l.length -
 export async function render(root) {
   charts.forEach((c) => c.destroy()); charts = [];
   const { fp, data } = await footprintFor();
-  if (!data.electricity.length) { root.innerHTML = emptyState(t('sim.empty', 'We need your electricity bills first'), t('sim.empty.d', 'Upload bills or load the sample data and the simulator will find your best savings.'), `<a class="btn primary" href="#/upload">${t('tile.upload', 'Upload bills')}</a>`); return; }
+  if (!data.electricity.length) { root.innerHTML = emptyState(t('sim.empty', 'We need your electricity bills first'), t('sim.empty.d', 'Upload your electricity bills and the simulator will find your best savings.'), `<a class="btn primary" href="#/upload">${t('tile.upload', 'Upload bills')}</a>`); return; }
   const base = upgradeContext(fp, data), A = S.assumptions;
   const maxSolar = Math.round(solarSizeKw(base.annualKwh, base.yieldKw, Infinity, 1.0));
   const st = { sel: new Set(rankAll(base, A).filter((r) => r.paybackMonths < 60).map((r) => r.id)), solarKw: Math.round(solarSizeKw(base.annualKwh, base.yieldKw)), tariff: +base.tariff.toFixed(2), diesel: Math.round(base.dieselPrice), rate: +(A.global.discountRate * 100).toFixed(1) };
@@ -51,15 +51,15 @@ export async function render(root) {
     $('#loan', root).innerHTML = `<div class="row between"><div><h2>${t('loan.title', 'Green-Loan Readiness Score')}</h2><p class="muted small" style="max-width:46rem">${t('loan.disc', 'An indicative self-assessment to prepare for conversations with SIDBI or an NBFC. It is not a credit rating and not a lending decision.')}</p></div><div class="score-ring" style="--p:${rd.score}" role="img" aria-label="${rd.score} / 100"><span>${rd.score}</span></div></div>
     <div class="grid">${[['completeness', t('loan.c', 'Data completeness'), 30], ['history', t('loan.h', 'Months of history'), 20], ['verified', t('loan.v', 'Verified documents'), 20], ['savings', t('loan.s', 'Projected savings'), 15], ['payback', t('loan.p', 'Payback quality'), 15]].map(([k, l, max]) => `<div><div class="small">${l}: <strong>${Math.round(rd.parts[k])}/${max}</strong></div><div class="meter"><i style="width:${(rd.parts[k] / max) * 100}%"></i></div></div>`).join('')}</div>
     <div class="btn-row" style="margin-top:1rem"><span class="badge ${rd.score >= 75 ? 'ok' : rd.score >= 50 ? 'info' : 'warn'}">${esc(rd.band)}</span><button class="btn" id="bank">${t('loan.pdf', 'Download bank summary (PDF)')}</button></div>`;
-    $('#bank', root).onclick = async () => { const { bankSummaryPdf } = await import('../pdf.js'); const doc = await bankSummaryPdf({ company: S.company, fy: S.fy, fp, set, rd, ctx }); download(`bank-summary-FY${S.fy}.pdf`, doc.output('blob')); };
+    $('#bank', root).onclick = (e) => withBtnLoad(e.currentTarget, t('common.generating', 'Generating PDF…'), async () => { const { bankSummaryPdf } = await import('../pdf.js'); const doc = await bankSummaryPdf({ company: S.company, fy: S.fy, fp, set, rd, ctx }); download(`bank-summary-FY${S.fy}.pdf`, doc.output('blob')); });
     window.__sim = { set, ranked, st, rd };
   };
   const bind = (id, key, fmt = Number, out) => { const el = $('#sl-' + id, root); el.oninput = () => { st[key] = fmt(el.value); $('#o-' + id, root).textContent = el.value; update(); }; };
   bind('solar', 'solarKw'); bind('tariff', 'tariff'); bind('diesel', 'diesel'); bind('rate', 'rate');
-  $('#add', root)?.addEventListener('click', async () => {
+  $('#add', root)?.addEventListener('click', (e) => withBtnLoad(e.currentTarget, t('common.saving', 'Saving…'), async () => {
     const ctx = ctxNow(), existing = await repo.upgrades.list(S.company.id); let n = 0;
     for (const r of evaluateSet([...st.sel], ctx, A).results) { if (existing.some((u) => u.upgradeId === r.id)) continue; await repo.upgrades.save(S.company.id, { upgradeId: r.id, name: r.name, status: 'planned', capex: Math.round(r.capex), expectedSaveInr: Math.round(r.saveInr), expectedSaveT: +r.saveT.toFixed(2), actualSaveInr: null }); n++; }
     toast(t('sim.added', '{n} upgrades added to your checklist', { n }));
-  });
+  }));
   await update();
 }

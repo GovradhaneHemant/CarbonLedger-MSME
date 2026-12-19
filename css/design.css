@@ -140,6 +140,13 @@ td.r, th.r { text-align: right; font-variant-numeric: tabular-nums; }
 dialog { border: 0; border-radius: var(--radius-l); padding: var(--space-5); background: var(--surface); color: var(--text); box-shadow: var(--shadow-3); width: min(32rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); overflow: auto; }
 dialog::backdrop { background: rgb(0 0 0 / .5); }
 .skeleton { background: linear-gradient(90deg, var(--surface-2), var(--border), var(--surface-2)); background-size: 200% 100%; animation: shimmer 1.3s infinite linear; border-radius: var(--radius-s); min-height: 1.2rem; }
+.spinner { width: 1.15em; height: 1.15em; border: 2.5px solid currentColor; border-right-color: transparent; border-radius: 50%; display: inline-block; animation: spin .7s linear infinite; flex: none; }
+.spinner.lg { width: 2.5rem; height: 2.5rem; border-width: 3px; color: var(--brand); }
+.app-loader { min-height: 100dvh; display: grid; place-items: center; align-content: center; gap: var(--space-4); background: var(--bg); color: var(--text); text-align: center; padding: var(--space-5); }
+.app-loader .logo-mark { width: 3.25rem; height: 3.25rem; }
+.page-loader { min-height: 14rem; display: grid; place-items: center; align-content: center; gap: var(--space-3); color: var(--muted); font-weight: 600; font-size: var(--fs-s); }
+.btn.loading { pointer-events: none; opacity: .82; }
+@keyframes spin { to { transform: rotate(360deg); } }
 .empty { text-align: center; padding: var(--space-7) var(--space-4); color: var(--muted); display: grid; gap: var(--space-3); justify-items: center; }
 .empty svg { width: 5rem; height: 5rem; color: var(--brand); }
 .progress { height: .6rem; border-radius: var(--radius-pill); background: var(--surface-2); overflow: hidden; border: 1px solid var(--border); }

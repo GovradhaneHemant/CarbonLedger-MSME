@@ -18,6 +18,7 @@
       "tests/**",
       "tools/**",
       "docs/**",
+      "samples/**",
       "test-results/**",
       "playwright-report/**",
       "package.json",

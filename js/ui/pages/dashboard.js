@@ -12,7 +12,7 @@ export async function render(root, { rerender }) {
   charts.forEach((c) => c.destroy()); charts = [];
   let factorId = sessionStorage.getItem('cl_fid') || S.factors.defaultId;
   const { fp, data, factorSet } = await footprintFor(S.company, S.fy, factorId);
-  if (!data.electricity.length && !data.fuel.length && !data.purchases.length) { root.innerHTML = emptyState(t('dash.empty', 'Nothing to show yet'), t('dash.empty.d', 'Upload a few bills or load the sample data to see your emissions.'), `<a class="btn primary" href="#/upload">${t('tile.upload', 'Upload bills')}</a>`); return; }
+  if (!data.electricity.length && !data.fuel.length && !data.purchases.length) { root.innerHTML = emptyState(t('dash.empty', 'Nothing to show yet'), t('dash.empty.d', 'Upload your electricity bills, fuel receipts or Tally CSV to see your emissions.'), `<a class="btn primary" href="#/upload">${t('tile.upload', 'Upload bills')}</a>`); return; }
   await repo.results.save(S.company.id, S.fy, { factorVersion: fp.factorVersion, scope1Kg: fp.scope1Kg, scope2Kg: fp.scope2Kg, scope3Kg: fp.scope3Kg, totalKg: fp.totalKg, completeness: fp.completeness, dataQualityScore: fp.dataQuality.score, monthly: fp.monthly });
   const inFy = (r) => fp.months.includes((r.periodStart || '').slice(0, 7));
   const pfPaid = data.electricity.filter(inFy).reduce((a, r) => a + (+r.pfPenalty || 0), 0), cost = data.electricity.filter(inFy).reduce((a, r) => a + (+r.amount || 0), 0);

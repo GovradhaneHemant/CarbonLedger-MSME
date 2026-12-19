@@ -1,5 +1,5 @@
 import { repo, S, canEdit } from '../service.js';
-import { $, $$, esc, toast, icon, loadCsvLibs } from '../dom.js';
+import { $, $$, esc, toast, icon, loadCsvLibs, withBtnLoad } from '../dom.js';
 import { t } from '../i18n.js';
 import { fieldsForm, readForm, validate, FIELDS } from '../fields.js';
 import { processFile } from '../../parsers/extract.js';
@@ -38,7 +38,7 @@ export async function render(root, { S, rerender }) {
     <div class="btn-row" style="justify-content:center"><label class="btn primary" for="pick" style="margin:0">${t('up.choose', 'Choose files')}</label><label class="btn" for="cam" style="margin:0">${t('up.camera', 'Take a photo')}</label><button class="btn" id="manual">${t('up.manual', 'Enter manually')}</button></div>
     <input id="pick" class="sr-only" type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.csv,.xlsx,.xls,image/*,application/pdf"><input id="cam" class="sr-only" type="file" accept="image/*" capture="environment">
     <label class="check"><input type="checkbox" id="hin"> ${t('up.hindi', 'Bill has Hindi text (slower scan)')}</label></div></section>
-  <section class="card"><div class="row between"><div><h2 style="margin:0">${t('up.sample', 'Try the sample company')}</h2><p class="muted small" style="margin:0">${t('up.sample.d', '12 months of bills, diesel receipts and a Tally CSV for a fictional Pune auto-parts MSME.')}</p></div><button class="btn" id="sample">${t('up.sample.go', 'Load sample data')}</button></div><div id="sprog" class="stack" style="margin-top:.75rem"></div></section>
+  ${repo.kind === 'local' ? `<section class="card"><div class="row between"><div><h2 style="margin:0">${t('up.sample', 'Try the sample company')}</h2><p class="muted small" style="margin:0">${t('up.sample.d', '12 months of bills, diesel receipts and a Tally CSV for a fictional Pune auto-parts MSME.')}</p></div><button class="btn" id="sample">${t('up.sample.go', 'Load sample data')}</button></div><div id="sprog" class="stack" style="margin-top:.75rem"></div></section>` : ''}
   <div id="queue" class="stack" aria-live="polite"></div></div>`;
   const q = $('#queue', root);
 
@@ -82,11 +82,11 @@ export async function render(root, { S, rerender }) {
   }
   function wire() {
     items.forEach((it, i) => { const pv = $(`[data-pv="${i}"]`, q); if (pv) { if (it.previewCanvas) pv.append(it.previewCanvas); const pre = document.createElement('pre'); pre.textContent = it.text; pv.append(pre); if (it.previewCanvas) { pre.hidden = true; const b = document.createElement('button'); b.className = 'btn small'; b.textContent = t('up.showtext', 'Show extracted text'); b.onclick = () => { pre.hidden = !pre.hidden; }; pv.prepend(b); } } });
-    $$('[data-ok]', q).forEach((b) => (b.onclick = () => confirmOne(+b.dataset.ok)));
+    $$('[data-ok]', q).forEach((b) => (b.onclick = () => withBtnLoad(b, t('common.saving', 'Saving…'), () => confirmOne(+b.dataset.ok))));
     $$('[data-skip]', q).forEach((b) => (b.onclick = () => { items.splice(+b.dataset.skip, 1); draw(); }));
     $$('[data-map]', q).forEach((s) => (s.onchange = async () => { const [i, k] = s.dataset.map.split(':'); const it = items[+i]; if (s.value === '') delete it.columns.map[k]; else it.columns.map[k] = +s.value; await recomputeLedger(it); draw(); }));
     $$('[data-cat]', q).forEach((s) => (s.onchange = () => { const [i, j] = s.dataset.cat.split(':'); items[+i].purchases[+j].category = s.value; }));
-    const all = $('#all', q); if (all) all.onclick = async () => { for (let i = 0; i < items.length; i++) if (!items[i].done && items[i].kind !== 'unknown' && !items[i].busy) await confirmOne(i, true); draw(); };
+    const all = $('#all', q); if (all) all.onclick = () => withBtnLoad(all, t('common.saving', 'Saving…'), async () => { for (let i = 0; i < items.length; i++) if (!items[i].done && items[i].kind !== 'unknown' && !items[i].busy) await confirmOne(i, true); draw(); });
   }
   async function confirmOne(i, quiet) {
     const it = items[i], err = $(`#e${i}`, q);
@@ -123,7 +123,8 @@ export async function render(root, { S, rerender }) {
 
   $('#manual', root).onclick = (e) => { e.preventDefault(); manualEntry(root, rerender); };
 
-  $('#sample', root).onclick = async (e) => {
+  const sampleBtn = $('#sample', root);
+  if (sampleBtn) sampleBtn.onclick = async (e) => {
     const btn = e.target; btn.disabled = true; const prog = $('#sprog', root);
     prog.innerHTML = `<div class="progress"><i id="sbar"></i></div><div class="small muted" id="stxt">…</div>`;
     try {

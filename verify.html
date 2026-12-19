@@ -14,15 +14,15 @@
   <main id="main" class="stack" style="padding-bottom:var(--space-8)">
     <h1>Verify a passport</h1>
     <div class="privacy"><span>Privacy: the files you drop here are hashed (SHA-256) inside your browser. They are not uploaded anywhere.</span></div>
-    <section class="card stack" id="info" aria-live="polite"><div class="skeleton" style="height:6rem"></div></section>
+    <section class="card stack" id="info" aria-live="polite"><div class="page-loader" style="min-height:7rem" role="status"><span class="spinner lg" aria-hidden="true"></span><span>Checking passport…</span></div></section>
     <section class="card stack" id="check" hidden>
       <h2>Check original files</h2>
       <div class="dropzone" id="dz"><p style="margin:0">Drop the original bill / receipt / CSV files here</p><label class="btn primary" for="files">Choose files</label><input class="sr-only" type="file" id="files" multiple></div>
       <div id="res" aria-live="polite"></div>
     </section>
     <section class="card stack" id="manual" hidden>
-      <h2>Passport not found in this browser</h2>
-      <p class="muted">This copy of CarbonLedger keeps passports locally. If you received the passport <strong>JSON file</strong> from the supplier, load it here to verify the evidence.</p>
+      <h2>Passport not found</h2>
+      <p class="muted">We could not find a passport with that ID. If you received the passport <strong>JSON file</strong> from the supplier, load it below to verify the evidence.</p>
       <label class="btn" for="pj">Load passport JSON</label><input class="sr-only" id="pj" type="file" accept=".json,application/json">
     </section>
   </main>
@@ -42,6 +42,8 @@ const show = async (p, source) => {
   <p class="small muted">Factor version ${esc(p.factorVersion)} · generated ${esc(p.generatedAt.slice(0, 10))} · ${p.documents.length} source documents · source: ${esc(source)}</p><div class="alert warn small">${esc(p.statement)}</div>`;
 };
 const check = async (files) => {
+  if (!files.length) return;
+  $('#res').innerHTML = `<div class="page-loader" style="min-height:5rem" role="status"><span class="spinner lg" aria-hidden="true"></span><span>Hashing ${files.length} file${files.length === 1 ? '' : 's'} inside your browser…</span></div>`;
   const hashes = []; for (const f of files) hashes.push({ name: f.name, sha256: await sha(await f.arrayBuffer()) });
   const { results, unknown } = matchDocuments(passport.documents, hashes);
   const matched = results.filter((r) => r.match).length;
@@ -51,7 +53,7 @@ const check = async (files) => {
 (async () => {
   await ready; const id = new URLSearchParams(location.search).get('id');
   const pub = id ? await repo.passports.getPublic(id) : null;
-  if (pub) await show(pub, 'this browser'); else { $('#info').innerHTML = `<p>${id ? 'No passport with ID <span class="hash">' + esc(id) + '</span> was found in this browser.' : 'Open the verify link from the passport PDF (QR code) or load its JSON file.'}</p>`; $('#manual').hidden = false; }
+  if (pub) await show(pub, 'verified registry'); else { $('#info').innerHTML = `<p>${id ? 'No passport with ID <span class="hash">' + esc(id) + '</span> was found.' : 'Open the verify link from the passport PDF (QR code) or load its JSON file.'}</p>`; $('#manual').hidden = false; }
   const f = $('#files'); f.onchange = () => check([...f.files]); const dz = $('#dz');
   ['dragenter', 'dragover'].forEach((e) => dz.addEventListener(e, (ev) => { ev.preventDefault(); dz.classList.add('over'); })); ['dragleave', 'drop'].forEach((e) => dz.addEventListener(e, (ev) => { ev.preventDefault(); dz.classList.remove('over'); }));
   dz.addEventListener('drop', (e) => check([...e.dataTransfer.files]));

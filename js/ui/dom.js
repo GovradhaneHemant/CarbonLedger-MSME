@@ -50,6 +50,16 @@ export function formDialog({ title, bodyHtml, ok = t('common.save', 'Save') }) {
   });
 }
 export const skeleton = (n = 3) => `<div class="stack" aria-busy="true">${Array.from({ length: n }, () => '<div class="skeleton" style="height:4rem"></div>').join('')}</div>`;
+export const loader = (text = t('common.loading', 'Loading…')) => `<div class="page-loader" role="status" aria-live="polite" aria-busy="true"><span class="spinner lg" aria-hidden="true"></span><span>${esc(text)}</span></div>`;
+export async function withBtnLoad(btn, label, fn) {
+  if (!btn) return fn();
+  const prev = btn.innerHTML;
+  btn.disabled = true;
+  btn.classList.add('loading');
+  btn.innerHTML = `<span class="spinner" aria-hidden="true"></span><span>${esc(label)}</span>`;
+  try { return await fn(); }
+  finally { btn.disabled = false; btn.classList.remove('loading'); btn.innerHTML = prev; }
+}
 export const emptyState = (title, body, action = '') => `<div class="empty"><svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 50c0-20 12-34 36-36-1 22-12 36-33 36z"/><path d="M12 52c9-10 18-18 28-24"/></svg><h2>${esc(title)}</h2><p>${esc(body)}</p>${action}</div>`;
 
 // ---- lazy vendor loader ----

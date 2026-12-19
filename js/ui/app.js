@@ -1,6 +1,6 @@
 // App shell: hash router, role-aware navigation, theme + language.
 import { ready, repo } from '../data/repository.js';
-import { $, esc, icon, logoMark, skeleton, toast, confirmDialog } from './dom.js';
+import { $, esc, icon, logoMark, loader, toast, confirmDialog } from './dom.js';
 import { initLang, setLang, t, LANGS, getLang } from './i18n.js';
 import { S, loadSession, setFy } from './service.js';
 import { renderLogin, renderRegister, renderVerify, renderForgot, renderOnboarding } from './auth.js';
@@ -37,7 +37,7 @@ async function route() {
   if (page !== name) { history.replaceState(null, '', '#/' + page); }
   drawShell(items, page);
   const main = $('#view');
-  main.innerHTML = skeleton(3);
+  main.innerHTML = loader(t('common.loading', 'Loading…'));
   try {
     const mod = await import(`./pages/${page}.js`);
     if (token !== renderToken) return;
@@ -62,7 +62,7 @@ function drawShell(items, page) {
   const nav = $('#nav'); const closeNav = () => { nav.classList.remove('open'); $('.scrim')?.remove(); $('#menu')?.setAttribute('aria-expanded', 'false'); };
   $('#menu').onclick = () => { const o = nav.classList.toggle('open'); $('#menu').setAttribute('aria-expanded', String(o)); if (o) { const s = document.createElement('div'); s.className = 'scrim'; s.onclick = closeNav; document.body.append(s); } else closeNav(); };
   nav.addEventListener('click', (e) => { if (e.target.closest('a.item')) closeNav(); });
-  $('#signout').onclick = async (e) => { e.preventDefault(); await repo.auth.signOut(); S.user = null; S.company = null; go('#/login'); };
+  $('#signout').onclick = async (e) => { e.preventDefault(); root.innerHTML = `<div class="app-loader" role="status">${logoMark()}<span class="spinner lg" aria-hidden="true"></span><span class="muted small" style="font-weight:600">${t('common.signingout', 'Signing out…')}</span></div>`; await repo.auth.signOut(); S.user = null; S.company = null; go('#/login'); };
   $('#lang').onchange = async (e) => { await setLang(e.target.value); route(); };
   const fy = $('#fysel'); if (fy) fy.onchange = () => { setFy(fy.value); route(); };
 }

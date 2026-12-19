@@ -7,7 +7,7 @@ export async function render(root, { S }) {
   const { fp, data } = await footprintFor();
   const hasData = data.electricity.length + data.fuel.length + data.purchases.length > 0;
   const todos = [];
-  if (!hasData) todos.push(['upload', t('todo.start', 'Load the sample files or upload your first electricity bill'), '#/upload']);
+  if (!hasData) todos.push(['upload', t('todo.start', 'Upload your first electricity bill, fuel receipt or Tally CSV'), '#/upload']);
   else {
     const miss = fp.flags.find((f) => f.type === 'missing_months'); if (miss) todos.push(['warn', t('todo.missing', '{n} months have no electricity bill yet', { n: miss.months.length }), '#/upload']);
     if (fp.flags.some((f) => f.type === 'low_pf')) todos.push(['warn', t('todo.pf', 'Low power factor found — see how much it costs you'), '#/simulator']);
@@ -28,7 +28,7 @@ export async function render(root, { S }) {
     <section class="card" aria-labelledby="sn"><h2 id="sn">${t('home.snapshot', 'Snapshot')}</h2>${hasData ? `<div class="grid kpi-row">
       <div class="kpi"><span class="label">${t('kpi.total', 'Total emissions')}</span><span class="value">${fmtT(fp.totalKg)}</span><span class="unit">tCO₂e</span></div>
       <div class="kpi"><span class="label">${t('kpi.cost', 'Electricity bills')}</span><span class="value">${rupees(data.electricity.reduce((a, r) => a + (+r.amount || 0), 0))}</span></div>
-      <div class="kpi"><span class="label">${t('kpi.complete', 'Data completeness')}</span><span class="value">${fp.completeness}%</span></div></div>` : emptyState(t('empty.nodata', 'No data yet'), t('empty.nodata.d', 'Load the sample company to explore every feature in a minute.'), `<a class="btn primary" href="#/upload">${t('tile.upload', 'Upload bills')}</a>`)}</section>
+      <div class="kpi"><span class="label">${t('kpi.complete', 'Data completeness')}</span><span class="value">${fp.completeness}%</span></div></div>` : emptyState(t('empty.nodata', 'No data yet'), t('empty.nodata.d', 'Upload your bills and receipts to see your emissions and savings.'), `<a class="btn primary" href="#/upload">${t('tile.upload', 'Upload bills')}</a>`)}</section>
   </div>
   <div class="privacy">${icon('shield', 20)}<span>${t('privacy.long', 'Privacy promise: your bills, receipts and CSVs are read inside your own browser. They are never uploaded. Only extracted numbers and file fingerprints (SHA-256) are stored.')}</span></div></div>`;
 }
