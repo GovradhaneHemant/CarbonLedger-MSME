@@ -1,0 +1,112 @@
+// Browser-only: file -> text pipeline. Files never leave the browser.
+import { loadScript, loadCsvLibs, sha256 } from '../ui/dom.js';
+import { parseElectricity, overallConfidence } from './electricity.js';
+import { parseFuel, overallFuelConfidence } from './fuel.js';
+import { detectColumns } from '../core/csv.js';
+
+const abs = (p) => new URL('../../vendor/' + p, import.meta.url).href;
+let pdfjs, ocr, ocrLang;
+
+async function getPdfjs() {
+  if (!pdfjs) { pdfjs = await import(abs('pdfjs/pdf.min.mjs')); pdfjs.GlobalWorkerOptions.workerSrc = abs('pdfjs/pdf.worker.min.mjs'); }
+  return pdfjs;
+}
+/** Tesseract runs inside its own Web Worker, so the page never freezes. */
+export async function getOcr(lang = 'eng', onProgress) {
+  await loadScript('tesseract/tesseract.min.js');
+  if (ocr && ocrLang === lang) { ocr.__cb = onProgress; return ocr; }
+  if (ocr) await ocr.terminate();
+  const holder = { __cb: onProgress };
+  ocr = await window.Tesseract.createWorker(lang, 1, {
+    workerPath: abs('tesseract/worker.min.js'), corePath: abs('tesseract'), langPath: abs('tesseract/lang'), gzip: true,
+    logger: (m) => { if (m.status === 'recognizing text' && ocr && ocr.__cb) ocr.__cb(m.progress); }, workerBlobURL: false,
+  });
+  ocr.__cb = onProgress; ocrLang = lang; return ocr;
+}
+
+/** Grayscale + contrast stretch (+ light threshold) for photos before OCR. */
+export function preprocess(canvas) {
+  const ctx = canvas.getContext('2d'), img = ctx.getImageData(0, 0, canvas.width, canvas.height), d = img.data;
+  let lo = 255, hi = 0;
+  for (let i = 0; i < d.length; i += 4) { const g = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; d[i] = d[i + 1] = d[i + 2] = g; if (g < lo) lo = g; if (g > hi) hi = g; }
+  const span = Math.max(1, hi - lo);
+  for (let i = 0; i < d.length; i += 4) { const v = ((d[i] - lo) / span) * 255; const c = v < 140 ? Math.max(0, v - 30) : Math.min(255, v + 30); d[i] = d[i + 1] = d[i + 2] = c; }
+  ctx.putImageData(img, 0, 0); return canvas;
+}
+async function fileToCanvas(file, maxW = 2200) {
+  const bmp = await createImageBitmap(file); const s = Math.min(1, maxW / bmp.width);
+  const c = document.createElement('canvas'); c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); return c;
+}
+async function ocrCanvas(canvas, opts) {
+  const w = await getOcr(opts.lang || 'eng', opts.onProgress);
+  const r = await w.recognize(canvas); return r.data.text;
+}
+
+/** PDF -> {text, usedOcr, previewCanvas} */
+async function pdfToText(buf, opts) {
+  const lib = await getPdfjs();
+  const doc = await lib.getDocument({ data: buf.slice(0) }).promise;
+  let text = ''; const pages = Math.min(doc.numPages, 6);
+  for (let p = 1; p <= pages; p++) {
+    const page = await doc.getPage(p), tc = await page.getTextContent();
+    const rows = new Map();
+    for (const it of tc.items) { if (!it.str.trim()) continue; const y = Math.round(it.transform[5] / 3); (rows.get(y) || rows.set(y, []).get(y)).push(it); }
+    text += [...rows.entries()].sort((a, b) => b[0] - a[0]).map(([, its]) => its.sort((a, b) => a.transform[4] - b.transform[4]).map((i) => i.str).join(' ')).join('\n') + '\n';
+  }
+  const page1 = await doc.getPage(1), vp = page1.getViewport({ scale: 1.6 });
+  const canvas = document.createElement('canvas'); canvas.width = vp.width; canvas.height = vp.height;
+  await page1.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+  let usedOcr = false;
+  if (text.replace(/\s/g, '').length < 40) { // scanned PDF: no text layer
+    usedOcr = true; text = '';
+    for (let p = 1; p <= pages; p++) {
+      const pg = await doc.getPage(p), v = pg.getViewport({ scale: 2.2 }), c = document.createElement('canvas'); c.width = v.width; c.height = v.height;
+      await pg.render({ canvasContext: c.getContext('2d'), viewport: v }).promise; text += (await ocrCanvas(preprocess(c), opts)) + '\n';
+    }
+  }
+  return { text, usedOcr, preview: canvas };
+}
+
+export function classify(text, name = '') {
+  if (/\b(kwh|kvah|consumer\s*(no|number)|billing\s*period|power\s*factor|electricity)\b/i.test(text)) return 'electricity';
+  if (/\b(diesel|hsd|petrol|lpg|png|furnace\s*oil|litre|ltr|scm|fuel)\b/i.test(text)) return 'fuel';
+  if (/electric|bill|mseb|bescom/i.test(name)) return 'electricity';
+  return 'unknown';
+}
+
+/**
+ * Process one File. Returns {name, size, sha256, kind: 'electricity'|'fuel'|'ledger'|'unknown', text, parsed, confidence, previewCanvas?, previewUrl?, usedOcr, rows?, headers?, columns?}
+ */
+export async function processFile(file, opts = {}) {
+  const buf = await file.arrayBuffer(), hash = await sha256(buf), ext = (file.name.split('.').pop() || '').toLowerCase();
+  const out = { name: file.name, size: file.size, mime: file.type, sha256: hash, usedOcr: false, flags: [] };
+  if (['csv', 'tsv', 'txt'].includes(ext) && !/bill|invoice/i.test(file.name) && (ext !== 'txt')) {
+    const { Papa } = await loadCsvLibs(); const r = Papa.parse(new TextDecoder().decode(buf), { skipEmptyLines: true });
+    return ledgerResult(out, r.data);
+  }
+  if (['xlsx', 'xls'].includes(ext)) {
+    const { XLSX } = await loadCsvLibs(); const wb = XLSX.read(buf, { type: 'array', cellDates: false });
+    const sheet = wb.Sheets[wb.SheetNames[0]]; const data = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: false, defval: '', dateNF: 'yyyy-mm-dd' });
+    return ledgerResult(out, data.filter((r) => r.some((c) => String(c).trim() !== '')));
+  }
+  let text = '';
+  if (ext === 'pdf' || file.type === 'application/pdf') {
+    const r = await pdfToText(buf, opts); text = r.text; out.usedOcr = r.usedOcr; out.previewCanvas = r.preview;
+  } else if (file.type.startsWith('image/') || ['jpg', 'jpeg', 'png', 'webp', 'bmp'].includes(ext)) {
+    const c = await fileToCanvas(file); out.previewCanvas = c.cloneNode ? (() => { const p = document.createElement('canvas'); p.width = c.width; p.height = c.height; p.getContext('2d').drawImage(c, 0, 0); return p; })() : c;
+    text = await ocrCanvas(preprocess(c), opts); out.usedOcr = true;
+  } else if (ext === 'txt') { text = new TextDecoder().decode(buf); }
+  else { out.kind = 'unknown'; out.text = ''; out.flags.push('unsupported_file'); return out; }
+  out.text = text; out.kind = classify(text, file.name);
+  if (out.kind === 'electricity') { out.parsed = parseElectricity(text); out.confidence = overallConfidence(out.parsed); }
+  else if (out.kind === 'fuel') { out.parsed = parseFuel(text); out.confidence = overallFuelConfidence(out.parsed); }
+  else { out.flags.push('unrecognised'); out.confidence = 0; }
+  if (out.usedOcr) out.confidence = Math.min(out.confidence || 0, 0.9);
+  return out;
+}
+function ledgerResult(out, data) {
+  out.kind = 'ledger'; const headerIdx = Math.max(0, data.findIndex((r) => detectColumns(r.map(String)).missing.length <= 4));
+  out.headers = data[headerIdx].map(String); out.rows = data.slice(headerIdx + 1); out.columns = detectColumns(out.headers); out.confidence = 1 - out.columns.missing.length / 7;
+  return out;
+}

@@ -1,0 +1,45 @@
+// Glue between repository data and the pure engine. Screens call this; it never touches storage directly.
+import { repo, loadFactorSets, loadAssumptions } from '../data/repository.js';
+import { computeFootprint } from '../core/emissions.js';
+import { buildContext, rankAll, evaluateSet } from '../core/upgrades.js';
+import { loanScore } from '../core/loanScore.js';
+import { fyOfDate } from '../core/units.js';
+
+export const S = { user: null, company: null, fy: null, factors: null, assumptions: null };
+
+export async function loadSession() {
+  S.user = await repo.auth.current();
+  S.company = S.user && S.user.companyId ? await repo.companies.get(S.user.companyId) : null;
+  S.factors = await loadFactorSets(); S.assumptions = await loadAssumptions();
+  if (S.company && S.fy == null) S.fy = Number(localStorage.getItem('cl_fy')) || S.company.fyStart || fyOfDate(new Date().toISOString().slice(0, 10)) - 1;
+  return S;
+}
+export function setFy(fy) { S.fy = Number(fy); localStorage.setItem('cl_fy', String(fy)); }
+
+export async function loadData(companyId = S.company.id) {
+  const [electricity, fuel, purchases, documents] = await Promise.all([
+    repo.records.list(companyId, 'electricity'), repo.records.list(companyId, 'fuel'), repo.records.list(companyId, 'purchase'), repo.documents.list(companyId)]);
+  return { electricity, fuel, purchases, documents };
+}
+export async function footprintFor(company = S.company, fy = S.fy, factorId) {
+  const data = await loadData(company.id);
+  const factorSet = S.factors.get(factorId || S.factors.defaultId);
+  const withDoc = (r) => { const d = data.documents.find((x) => x.id === r.docId); return d ? { ...r, docName: d.name, hash: d.sha256 } : r; };
+  const fp = computeFootprint({ fy, factorSet, electricity: data.electricity.map(withDoc), fuel: data.fuel.map(withDoc), purchases: data.purchases.map(withDoc), revenue: company.revenue, output: company.output });
+  return { fp, data, factorSet };
+}
+export function upgradeContext(fp, data, company = S.company, overrides = {}) {
+  const gf = fp ? S.factors.get(fp.factorVersion).factors.grid_in.value : 0.675;
+  const ff = {}; for (const k of Object.keys(S.factors.get(S.factors.defaultId).factors)) if (k.startsWith('fuel_')) ff[k.slice(5)] = S.factors.get(S.factors.defaultId).factors[k].value;
+  const inFy = (r) => r.periodStart && fyOfDate(r.periodStart) === S.fy;
+  const elec = data.electricity.filter(inFy).sort((a, b) => a.periodStart.localeCompare(b.periodStart));
+  const fuel = data.fuel.filter((f) => fyOfDate(f.date) === S.fy);
+  return buildContext({ elec, fuel, company, assumptions: S.assumptions, gridFactor: gf, fuelFactors: ff, overrides });
+}
+export function readiness(fp, data, ctx, best) {
+  const recs = [...data.electricity, ...data.fuel, ...data.purchases];
+  const verified = recs.length ? recs.filter((r) => r.docId && !r.manual).length / recs.length : 0;
+  return loanScore({ completeness: fp.completeness, monthsHistory: fp.monthsWithElectricity, verifiedShare: verified, annualSaving: best ? best.saveInr : 0, annualElecCost: ctx.annualCost, paybackMonths: best ? best.paybackMonths : Infinity });
+}
+export { rankAll, evaluateSet, repo };
+export const canEdit = () => S.user && ['owner', 'accountant', 'admin'].includes(S.user.role);
