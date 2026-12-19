@@ -10,7 +10,23 @@ export const DISCOMS = ['MSEDCL', 'BESCOM', 'TANGEDCO / TNPDCL', 'TPDDL', 'BSES 
 export const SECTORS = { auto_parts: 'Auto parts', textiles: 'Textiles', packaging: 'Packaging', chemicals: 'Chemicals', food_processing: 'Food processing', engineering: 'Engineering', plastics: 'Plastics', other: 'Other' };
 export const GSTIN_RE = /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 
-const shell = (inner) => `<main class="auth page" id="main"><div class="card stack"><a href="../index.html" class="row" style="text-decoration:none;color:inherit">${logoMark()}<strong style="font-size:var(--fs-l)">CarbonLedger <span class="muted" style="font-weight:400">MSME</span></strong></a>${inner}</div></main>`;
+const shell = (inner) => `<main class="auth page" id="main">
+  <aside class="auth-side" aria-label="CarbonLedger overview">
+    <a href="../index.html" class="auth-brand">${logoMark()}<span>CarbonLedger <small>MSME</small></span></a>
+    <div class="auth-pitch">
+      <h2>Factory carbon accounting &amp; ₹ energy savings — in under a minute.</h2>
+      <p>Drop your electricity bills, fuel invoices and Tally purchase ledger. Get a buyer-ready disclosure and the upgrades that pay back fastest.</p>
+      <ul class="auth-points">
+        <li>Active kWh only — never kVAh</li>
+        <li>SHA-256 evidence trail &amp; public verify page</li>
+        <li>Files stay inside your browser, never uploaded</li>
+        <li>English, हिन्दी &amp; मराठी</li>
+      </ul>
+    </div>
+    <p class="auth-foot">Aligned to BRSR Core value-chain reporting fields · Free Spark cloud or offline mode</p>
+  </aside>
+  <section class="auth-main"><div class="auth-form stack"><a href="../index.html" class="row auth-mobile-brand" style="text-decoration:none;color:inherit">${logoMark()}<strong style="font-size:var(--fs-l)">CarbonLedger <span class="muted" style="font-weight:400">MSME</span></strong></a>${inner}</div></section>
+</main>`;
 const field = (id, label, extra = '', type = 'text', attrs = '') => `<div class="field"><label for="${id}">${esc(label)}</label><input id="${id}" name="${id}" type="${type}" ${attrs}>${extra}</div>`;
 
 export function renderLogin(root, go) {

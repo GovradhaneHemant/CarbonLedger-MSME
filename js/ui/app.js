@@ -17,10 +17,10 @@ const AUTH = { login: renderLogin, register: renderRegister, forgot: renderForgo
 export const go = (h) => { if (location.hash === h) route(); else location.hash = h; };
 
 function applyTheme() {
-  const m = localStorage.getItem('cl_theme') || 'system';
-  if (m === 'system') document.documentElement.removeAttribute('data-theme'); else document.documentElement.dataset.theme = m;
+  document.documentElement.dataset.theme = 'light';
+  try { localStorage.removeItem('cl_theme'); } catch {}
 }
-export const themeMode = () => localStorage.getItem('cl_theme') || 'system';
+export const themeMode = () => 'light';
 
 let renderToken = 0;
 async function route() {
@@ -58,14 +58,12 @@ function drawShell(items, page) {
   const showFy = S.user.role !== 'buyer' && S.user.role !== 'admin';
   $('#topbar').innerHTML = `<div class="row"><button class="btn menu-btn" id="menu" aria-label="${t('nav.menu', 'Menu')}" aria-expanded="false" aria-controls="nav">${icon('menu')}</button><div><h1 style="margin:0">${esc(title)}</h1><div class="muted small">${esc(S.company.name)}</div></div></div>
   <div class="tools">${showFy ? `<label class="sr-only" for="fysel">${t('common.fy', 'Financial year')}</label><select id="fysel">${[2023, 2024, 2025, 2026].map((y) => `<option value="${y}" ${y === S.fy ? 'selected' : ''}>FY ${y}-${String(y + 1).slice(2)}</option>`).join('')}</select>` : ''}
-  <label class="sr-only" for="lang">${t('common.language', 'Language')}</label><select id="lang">${Object.entries(LANGS).map(([k, n]) => `<option value="${k}" ${k === getLang() ? 'selected' : ''}>${n}</option>`).join('')}</select>
-  <button class="btn" id="theme" aria-label="${t('common.theme', 'Theme')}: ${themeMode()}">${{ light: '☀', dark: '☾', system: '◐' }[themeMode()]} <span class="small">${t('theme.' + themeMode(), { light: 'Light', dark: 'Dark', system: 'System' }[themeMode()])}</span></button></div>`;
+  <label class="sr-only" for="lang">${t('common.language', 'Language')}</label><select id="lang">${Object.entries(LANGS).map(([k, n]) => `<option value="${k}" ${k === getLang() ? 'selected' : ''}>${n}</option>`).join('')}</select></div>`;
   const nav = $('#nav'); const closeNav = () => { nav.classList.remove('open'); $('.scrim')?.remove(); $('#menu')?.setAttribute('aria-expanded', 'false'); };
   $('#menu').onclick = () => { const o = nav.classList.toggle('open'); $('#menu').setAttribute('aria-expanded', String(o)); if (o) { const s = document.createElement('div'); s.className = 'scrim'; s.onclick = closeNav; document.body.append(s); } else closeNav(); };
   nav.addEventListener('click', (e) => { if (e.target.closest('a.item')) closeNav(); });
   $('#signout').onclick = async (e) => { e.preventDefault(); await repo.auth.signOut(); S.user = null; S.company = null; go('#/login'); };
   $('#lang').onchange = async (e) => { await setLang(e.target.value); route(); };
-  $('#theme').onclick = () => { const order = ['system', 'light', 'dark']; localStorage.setItem('cl_theme', order[(order.indexOf(themeMode()) + 1) % 3]); applyTheme(); window.dispatchEvent(new Event('themechange')); drawShell(items, page); };
   const fy = $('#fysel'); if (fy) fy.onchange = () => { setFy(fy.value); route(); };
 }
 
