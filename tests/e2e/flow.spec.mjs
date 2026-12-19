@@ -9,7 +9,7 @@ const dl = async (page, action) => { const [d] = await Promise.all([page.waitFor
 test('full journey: register -> upload -> review -> passport -> verify -> buyer -> admin', async ({ page, browserName }) => {
   const errs = watchErrors(page);
   // ---- register new owner, verify, onboard ----
-  await page.goto('/app/#/register');
+  await page.goto('/app/?backend=local#/register');
   await page.fill('#name', 'Kavita Joshi'); await page.fill('#email', 'kavita.joshi@joshiplastics.in'); await page.fill('#password', 'Joshi@Plast2026');
   await page.selectOption('#role', 'owner'); await page.getByRole('button', { name: 'Create an account' }).click();
   await page.getByRole('button', { name: /open verification link/i }).click();
@@ -56,7 +56,7 @@ test('full journey: register -> upload -> review -> passport -> verify -> buyer 
   expect(payload.emissions.total_tCO2e).toBeCloseTo(exp.total, 1); expect(payload.documents.length).toBe(25); expect(payload.factorVersion).toBe('2026.1');
   const pdfBytes = readFileSync(await pdfD.path()); expect(pdfBytes.slice(0, 4).toString()).toBe('%PDF'); expect(pdfBytes.length).toBeGreaterThan(8000);
   // ---- public verify page: MATCH and NO MATCH ----
-  await page.goto('/verify.html?id=' + payload.id);
+  await page.goto('/verify.html?backend=local&id=' + payload.id);
   await expect(page.locator('#info')).toContainText('Passport data intact');
   await page.setInputFiles('#files', new URL('../../samples/electricity/bill_2025-04.pdf', import.meta.url).pathname.replace(/^\/([A-Z]:)/, '$1'));
   await expect(page.locator('[data-result="MATCH"]')).toHaveCount(1);
@@ -64,7 +64,7 @@ test('full journey: register -> upload -> review -> passport -> verify -> buyer 
   await page.setInputFiles('#files', { name: 'bill_2025-05.pdf', mimeType: 'application/pdf', buffer: Buffer.concat([orig, Buffer.from(' ')]) });
   await expect(page.locator('[data-result="NO MATCH"]')).toHaveCount(1); await expect(page.locator('[data-result="MATCH"]')).toHaveCount(0);
   // unknown id
-  await page.goto('/verify.html?id=CL-NOPE'); await expect(page.locator('#manual')).toBeVisible();
+  await page.goto('/verify.html?backend=local&id=CL-NOPE'); await expect(page.locator('#manual')).toBeVisible();
   // ---- buyer links supplier ----
   await page.goto('/app/#/team'); await page.getByRole('button', { name: /create invite code/i }).click();
   const code = (await page.locator('#inv code').first().innerText()).trim(); expect(code).toHaveLength(8);

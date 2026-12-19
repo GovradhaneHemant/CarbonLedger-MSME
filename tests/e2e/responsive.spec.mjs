@@ -9,7 +9,7 @@ let s = SEED >>> 0; const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 
 const pick = (a) => a[Math.floor(rnd() * a.length)];
 const SHOTS = new URL('../../docs/screens/', import.meta.url).pathname.replace(/^\/([A-Z]:)/, '$1'); mkdirSync(SHOTS, { recursive: true });
 
-const PAGES = [['landing', '/index.html'], ['verify', '/verify.html'], ['login', '/app/#/login'], ['home', '/app/#/home'], ['upload', '/app/#/upload'], ['records', '/app/#/records'], ['dashboard', '/app/#/dashboard'], ['simulator', '/app/#/simulator'], ['upgrades', '/app/#/upgrades'], ['passport', '/app/#/passport'], ['team', '/app/#/team'], ['settings', '/app/#/settings'], ['help', '/app/#/help'], ['buyer', '/app/#/buyer'], ['admin', '/app/#/admin']];
+const PAGES = [['landing', '/index.html'], ['verify', '/verify.html?backend=local'], ['login', '/app/?backend=local#/login'], ['home', '/app/?backend=local#/home'], ['upload', '/app/?backend=local#/upload'], ['records', '/app/?backend=local#/records'], ['dashboard', '/app/?backend=local#/dashboard'], ['simulator', '/app/?backend=local#/simulator'], ['upgrades', '/app/?backend=local#/upgrades'], ['passport', '/app/?backend=local#/passport'], ['team', '/app/?backend=local#/team'], ['settings', '/app/?backend=local#/settings'], ['help', '/app/?backend=local#/help'], ['buyer', '/app/?backend=local#/buyer'], ['admin', '/app/?backend=local#/admin']];
 
 async function audit(page) {
   return page.evaluate(() => {

@@ -1,18 +1,25 @@
 // The ONE data-access interface. UI and engine only ever import `repo` from here.
-// Phase 2: set BACKEND = 'firebase' and add FirebaseAdapter (same methods as LocalAdapter).
+// Phase 2: switch BACKEND to 'firebase' once js/firebase-config.js has real project values.
+// Offline demo mode remains available with ?backend=local.
 import { LocalAdapter } from './localAdapter.js';
+import { FirebaseAdapter } from './firebaseAdapter.js';
+import { isFirebaseConfigured } from '../firebase-config.js';
 import { seedLocal } from './seed.js';
 
-export const CONFIG = { BACKEND: 'local' }; // 'local' | 'firebase'
+export const CONFIG = { BACKEND: isFirebaseConfigured() ? 'firebase' : 'local' }; // 'local' | 'firebase'
+
+const override = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('backend') : null;
+if (override === 'local' || override === 'firebase') sessionStorage.setItem('cl_backend', override);
+const activeBackend = override === 'local' || override === 'firebase' ? override : (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('cl_backend')) || CONFIG.BACKEND;
 
 let adapter;
-if (CONFIG.BACKEND === 'local') adapter = new LocalAdapter();
-else throw new Error('FirebaseAdapter is added in Phase 2.');
+if (activeBackend === 'firebase') adapter = new FirebaseAdapter();
+else adapter = new LocalAdapter();
 
 export { randomPassportId } from './localAdapter.js';
 export const repo = adapter;
-export const ready = adapter.init(seedLocal);
-export const isDev = () => ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) || new URLSearchParams(location.search).has('dev');
+export const ready = adapter.init(activeBackend === 'local' ? seedLocal : undefined);
+export const isDev = () => activeBackend === 'local' && (['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) || new URLSearchParams(location.search).has('dev'));
 
 /** Shared loader for emission factor data (static defaults + admin-added versions in the repo). */
 export async function loadFactorSets() {

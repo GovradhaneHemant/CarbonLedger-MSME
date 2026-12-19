@@ -29,7 +29,7 @@ export function watchErrors(page) {
   return errs;
 }
 export async function quickLogin(page, role) {
-  await page.goto('/app/#/login');
+  await page.goto('/app/?backend=local#/login');
   await page.locator(`[data-q="${QUICK[role]}"]`).click();
   await page.waitForSelector('#view', { timeout: 20000 });
 }

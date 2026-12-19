@@ -1,8 +1,69 @@
-# Phase 2 setup (Firebase) — not started
+# Firebase Setup & Phase 2 Operations (`carbonledger-msme`)
 
-Phase 2 begins only after you say **continue**. Plan:
-1. Install Firebase CLI (`npm i -g firebase-tools`), run `firebase login` (you sign in in the browser).
-2. Create a NEW project on the free **Spark** plan (never Blaze), register a Web app, copy config to `js/firebase-config.js`.
-3. Create Firestore (Native mode, `asia-south1`). In Authentication, enable Email/Password. Set the admin role once.
-4. Add `FirebaseAdapter` with the same methods as `LocalAdapter`, flip `CONFIG.BACKEND` in `js/data/repository.js`.
-5. Security rules + indexes, tested in the Firebase emulator for every role; migration button; re-run all tests.
+CarbonLedger MSME is connected to a **free Spark-plan** Firebase project using **only Firebase Authentication (Email/Password)** and **Cloud Firestore**.
+No billing, Blaze upgrade, Storage, Functions, Realtime Database, FCM, or Analytics are enabled.
+
+---
+
+## Project Details
+- **Project Name:** CarbonLedger MSME
+- **Project ID:** `carbonledger-msme`
+- **Google Account:** `carbonledger.app@gmail.com`
+- **Firestore Database:** `(default)` Standard / Native edition, region **`asia-south1` (Mumbai)**
+- **Auth Provider:** Email/Password (Email link disabled)
+- **Config File:** [`js/firebase-config.js`](../js/firebase-config.js) and [`.firebaserc`](../.firebaserc)
+
+---
+
+## Switching Between Cloud (Firebase) and Offline Demo Mode
+- **Default (when `firebase-config.js` is populated):** uses **Firebase** (`FirebaseAdapter`).
+- **Offline Demo Mode:** open `http://localhost:5173/app/?backend=local#/login` (or click **Try the sample company** on the landing page) to use `LocalAdapter` (IndexedDB + Quick login accounts).
+- **Local Emulator Mode:** open `http://localhost:5173/app/?emulator=1#/login` while running:
+  ```powershell
+  firebase emulators:start --project carbonledger-msme --only auth,firestore
+  ```
+
+---
+
+## Setting the Admin Role (One-Time Manual Step)
+To protect the app, users can **never** self-assign `role: "admin"`.
+1. Register your admin email inside the app (`http://localhost:5173/app/#/register`) and verify the email link.
+2. Open **Firebase Console → Firestore Database → `users` → `<your-uid>`**.
+3. Change `role` from `"owner"` to `"admin"` and save.
+4. Sign out and sign back in — you now see the **Admin Panel** (emission factors, benchmarks, HSN map, users).
+
+---
+
+## Migrating Existing Phase 1 Local Data to Firestore
+1. Sign in to the live Firebase mode and complete company onboarding.
+2. Go to **Company Settings → Data → Import local data to cloud**.
+3. All local IndexedDB documents (hashes only), electricity/fuel/purchase records, upgrades, and passports are copied in batched writes (`≤ 400` per batch).
+
+---
+
+## Deploying Rules / Indexes via CLI (Optional)
+If you want to deploy future edits to `firestore.rules` or `firestore.indexes.json` from PowerShell:
+```powershell
+firebase login:add          # sign in with carbonledger.app@gmail.com once
+firebase deploy --only firestore --project carbonledger-msme
+```
+
+## Running Security Rules Tests (Free Emulator)
+```powershell
+firebase emulators:exec --project carbonledger-msme --only firestore "node --test tests/firestore-rules.test.mjs"
+```
+
+---
+
+## Spark Free-Tier Daily Usage Estimate
+Spark limits: **50,000 reads/day**, **20,000 writes/day**, **1 GiB storage**.
+
+| Activity (1 active MSME) | Reads | Writes |
+|---|---:|---:|
+| Sign in + load dashboard (with offline cache) | ~5–15 | 1 (`results/{fy}`) |
+| Upload 1 bill + edit log | ~2 | 3 (`documents`, `electricity`, `editLog`) |
+| Import 200-row Tally CSV (batched) | ~1 | 201 |
+| Generate Buyer Passport | ~3 | 2 (`passports`, `passports_public`) |
+| Public `verify.html?id=...` check | 1 | 0 |
+
+With offline persistence (`persistentLocalCache`), annual aggregates, batched writes, and pagination limits, the free Spark plan comfortably supports **hundreds of MSMEs and thousands of passport verifications per day** at **₹0/month**.

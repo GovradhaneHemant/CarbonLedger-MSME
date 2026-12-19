@@ -24,7 +24,7 @@ export function renderLogin(root, go) {
   </form>
   <div class="row between small"><a href="#/forgot">${t('auth.forgot', 'Forgot password?')}</a><a href="#/register">${t('auth.create', 'Create an account')}</a></div>
   <div class="privacy"><span>${t('privacy.short', 'Your bills are read inside this browser and never uploaded.')}</span></div>
-  ${dev ? `<details class="dev-panel" open><summary>${t('auth.quick', 'Quick login (development only)')}</summary><div class="stack" style="margin-top:.75rem">${ACCOUNTS.map((a, i) => `<button class="btn small" data-q="${i}">${esc(a.name)} — ${esc(a.role)}</button>`).join('')}</div></details>` : ''}`);
+  ${dev ? `<details class="dev-panel" open><summary>${t('auth.quick', 'Quick login (development only)')}</summary><div class="stack" style="margin-top:.75rem">${ACCOUNTS.map((a, i) => `<button class="btn small" data-q="${i}">${esc(a.name)} — ${esc(a.role)}</button>`).join('')}</div></details>` : `<p class="small center"><a href="?backend=local#/login">Try offline sample company</a></p>`}`);
   const login = async (email, pw) => { try { await repo.auth.signIn(email, pw); await loadSession(); go(S.user.verified ? '#/home' : '#/verify'); } catch (e) { $('#msg', root).textContent = e.message; } };
   $('#f', root).addEventListener('submit', (e) => { e.preventDefault(); login($('#email', root).value, $('#password', root).value); });
   root.querySelectorAll('[data-q]').forEach((b) => b.addEventListener('click', () => { const a = ACCOUNTS[b.dataset.q]; login(a.email, a.password); }));

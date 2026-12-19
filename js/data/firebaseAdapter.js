@@ -1,0 +1,540 @@
+// FirebaseAdapter (Phase 2): implements the exact same interface as LocalAdapter.
+// Uses ONLY Firebase Authentication (Email/Password) + Cloud Firestore (Spark plan).
+// Files/bytes are NEVER uploaded — only extracted numbers, metadata and SHA-256 hashes.
+import { FIREBASE_CONFIG, EMULATOR } from '../firebase-config.js';
+
+const SDK = '11.10.0';
+const BASE = `https://www.gstatic.com/firebasejs/${SDK}/`;
+const now = () => new Date().toISOString();
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2));
+
+export function randomPassportId() {
+  const a = crypto.getRandomValues(new Uint8Array(16));
+  const al = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  return 'CL-' + [...a].map((x) => al[x % 32]).join('');
+}
+
+const recCol = (kind) => (kind === 'purchase' ? 'purchases' : kind === 'fuel' ? 'fuel' : 'electricity');
+
+/** Convert UI members array <-> Firestore members map ({ uid: role }) while preserving memberMeta. */
+function companyToFs(c) {
+  const out = { ...c };
+  if (Array.isArray(c.members)) {
+    const map = {};
+    const meta = {};
+    for (const m of c.members) {
+      map[m.uid] = m.role;
+      meta[m.uid] = { email: m.email || '', name: m.name || '', role: m.role };
+    }
+    out.members = map;
+    out.memberMeta = meta;
+  }
+  return out;
+}
+function companyFromFs(id, d) {
+  if (!d) return null;
+  const members = d.memberMeta
+    ? Object.entries(d.memberMeta).map(([k, v]) => ({ uid: k, role: (d.members && d.members[k]) || v.role, email: v.email || '', name: v.name || '' }))
+    : Object.entries(d.members || {}).map(([k, role]) => ({ uid: k, role, email: '', name: '' }));
+  return { id, ...d, members };
+}
+
+export class FirebaseAdapter {
+  constructor(config = FIREBASE_CONFIG) {
+    this.kind = 'firebase';
+    this._config = config;
+    this._ready = null;
+    this._app = null;
+    this._auth = null;
+    this._db = null;
+    this._recCompany = new Map(); // recId -> { companyId, kind } cache for update/remove
+    this._docCompany = new Map(); // docId -> companyId cache
+    this._upCompany = new Map();  // upgradeId -> companyId cache
+    this._ppCompany = new Map();  // passportId -> companyId cache
+    this._sdk = null;
+  }
+
+  async init() {
+    if (this._ready) return this._ready;
+    this._ready = (async () => {
+      const [appMod, authMod, fsMod] = await Promise.all([
+        import(BASE + 'firebase-app.js'),
+        import(BASE + 'firebase-auth.js'),
+        import(BASE + 'firebase-firestore.js'),
+      ]);
+      this._sdk = { appMod, authMod, fsMod };
+      this._app = appMod.getApps().length ? appMod.getApps()[0] : appMod.initializeApp(this._config);
+      this._auth = authMod.getAuth(this._app);
+
+      const useEmu = EMULATOR.enabled || new URLSearchParams(location.search).has('emulator');
+      if (useEmu) {
+        this._db = fsMod.getFirestore(this._app);
+        try { authMod.connectAuthEmulator(this._auth, EMULATOR.authUrl, { disableWarnings: true }); } catch {}
+        try { fsMod.connectFirestoreEmulator(this._db, EMULATOR.firestoreHost, EMULATOR.firestorePort); } catch {}
+      } else {
+        // Offline persistence cuts Spark read usage significantly across reloads.
+        try {
+          this._db = fsMod.initializeFirestore(this._app, {
+            localCache: fsMod.persistentLocalCache({ tabManager: fsMod.persistentMultipleTabManager() }),
+          });
+        } catch {
+          this._db = fsMod.getFirestore(this._app);
+        }
+      }
+    })();
+    return this._ready;
+  }
+
+  get _fs() { return this._sdk.fsMod; }
+  get _au() { return this._sdk.authMod; }
+  _doc(...p) { return this._fs.doc(this._db, ...p); }
+  _col(...p) { return this._fs.collection(this._db, ...p); }
+
+  async _userProfile(fbUser) {
+    if (!fbUser) return null;
+    try {
+      const snap = await this._fs.getDoc(this._doc('users', fbUser.uid));
+      const d = snap.exists() ? snap.data() : {};
+      return {
+        id: fbUser.uid,
+        email: fbUser.email,
+        name: d.name || fbUser.displayName || fbUser.email,
+        role: d.role || 'owner',
+        verified: Boolean(fbUser.emailVerified),
+        companyId: d.companyId || null,
+        lang: d.lang || 'en',
+        createdAt: d.createdAt || now(),
+      };
+    } catch {
+      return { id: fbUser.uid, email: fbUser.email, name: fbUser.displayName || fbUser.email, role: 'owner', verified: Boolean(fbUser.emailVerified), companyId: null, lang: 'en' };
+    }
+  }
+
+  // ---------- auth ----------
+  auth = {
+    signUp: async ({ email, password, name, role = 'owner' }) => {
+      await this.init();
+      email = email.trim().toLowerCase();
+      if (role === 'admin') role = 'owner'; // admin is granted only via console/admin
+      const cred = await this._au.createUserWithEmailAndPassword(this._auth, email, password);
+      if (name) await this._au.updateProfile(cred.user, { displayName: name });
+      const profile = { id: cred.user.uid, email, name: name || email, role, verified: false, companyId: null, lang: 'en', createdAt: now() };
+      await this._fs.setDoc(this._doc('users', cred.user.uid), profile);
+      try { await this._au.sendEmailVerification(cred.user); } catch {}
+      return profile;
+    },
+    signIn: async (email, password) => {
+      await this.init();
+      const cred = await this._au.signInWithEmailAndPassword(this._auth, (email || '').trim().toLowerCase(), password);
+      await cred.user.reload().catch(() => {});
+      return this._userProfile(this._auth.currentUser || cred.user);
+    },
+    signOut: async () => { await this.init(); await this._au.signOut(this._auth); },
+    current: async () => {
+      await this.init();
+      if (this._auth.currentUser) {
+        await this._auth.currentUser.reload().catch(() => {});
+        return this._userProfile(this._auth.currentUser);
+      }
+      return new Promise((res) => {
+        const unsub = this._au.onAuthStateChanged(this._auth, async (u) => { unsub(); res(await this._userProfile(u)); });
+      });
+    },
+    onAuthChanged: (cb) => {
+      let unsub = () => {};
+      this.init().then(() => { unsub = this._au.onAuthStateChanged(this._auth, async (u) => cb(await this._userProfile(u))); });
+      return () => unsub();
+    },
+    sendPasswordReset: async (email) => {
+      await this.init();
+      await this._au.sendPasswordResetEmail(this._auth, (email || '').trim().toLowerCase());
+      return { sent: true, simulated: false };
+    },
+    resetPassword: async () => { throw new Error('Use the reset link sent to your email.'); },
+    verifyEmail: async () => {
+      await this.init();
+      const u = this._auth.currentUser;
+      if (!u) throw new Error('Sign in first.');
+      await u.reload();
+      if (!u.emailVerified) {
+        await this._au.sendEmailVerification(u);
+        throw new Error('Verification email sent. Click the link in your inbox, then press this button again.');
+      }
+      await this._fs.updateDoc(this._doc('users', u.uid), { verified: true }).catch(() => {});
+      return this._userProfile(u);
+    },
+    pendingVerifyId: () => (this._auth && this._auth.currentUser && !this._auth.currentUser.emailVerified ? this._auth.currentUser.uid : null),
+    updateProfile: async (id, patch) => {
+      await this.init();
+      await this._fs.setDoc(this._doc('users', id), patch, { merge: true });
+      return this._userProfile(this._auth.currentUser);
+    },
+    listUsers: async () => {
+      await this.init();
+      const snap = await this._fs.getDocs(this._fs.query(this._col('users'), this._fs.limit(200)));
+      return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    },
+    setRole: async (id, role) => {
+      await this.init();
+      await this._fs.updateDoc(this._doc('users', id), { role });
+    },
+  };
+
+  // ---------- companies ----------
+  companies = {
+    get: async (id) => {
+      await this.init();
+      const snap = await this._fs.getDoc(this._doc('companies', id));
+      return snap.exists() ? companyFromFs(snap.id, snap.data()) : null;
+    },
+    save: async (c) => {
+      await this.init();
+      const id = c.id || uid();
+      const ts = now();
+      const data = companyToFs({ ...c, id, updatedAt: ts, createdAt: c.createdAt || ts });
+      await this._fs.setDoc(this._doc('companies', id), data, { merge: true });
+      return companyFromFs(id, data);
+    },
+    forUser: async (userId) => {
+      await this.init();
+      const u = await this._fs.getDoc(this._doc('users', userId));
+      if (u.exists() && u.data().companyId) return this.companies.get(u.data().companyId);
+      const q = this._fs.query(this._col('companies'), this._fs.where(`members.${userId}`, 'in', ['owner', 'accountant', 'buyer', 'admin']), this._fs.limit(1));
+      const snap = await this._fs.getDocs(q);
+      return snap.empty ? null : companyFromFs(snap.docs[0].id, snap.docs[0].data());
+    },
+    listAll: async () => {
+      await this.init();
+      const snap = await this._fs.getDocs(this._fs.query(this._col('companies'), this._fs.limit(200)));
+      return snap.docs.map((d) => companyFromFs(d.id, d.data()));
+    },
+    addMember: async () => { throw new Error('In Firebase mode, share your invite or ask the admin to assign an account UID to your company.'); },
+    removeMember: async (companyId, userId) => {
+      await this.init();
+      const ref = this._doc('companies', companyId);
+      await this._fs.updateDoc(ref, { [`members.${userId}`]: this._fs.deleteField(), [`memberMeta.${userId}`]: this._fs.deleteField() });
+    },
+  };
+
+  // ---------- documents (metadata + SHA-256 hash only; never the file) ----------
+  documents = {
+    add: async (companyId, d) => {
+      await this.init();
+      const id = d.id || uid();
+      const rec = { ...d, id, companyId, addedAt: d.addedAt || now(), size: Math.max(0, Math.round(Number(d.size) || 0)) };
+      await this._fs.setDoc(this._doc('companies', companyId, 'documents', id), rec);
+      this._docCompany.set(id, companyId);
+      return rec;
+    },
+    list: async (companyId) => {
+      await this.init();
+      const snap = await this._fs.getDocs(this._fs.query(this._col('companies', companyId, 'documents'), this._fs.limit(500)));
+      return snap.docs.map((d) => { this._docCompany.set(d.id, companyId); return { id: d.id, ...d.data() }; });
+    },
+    get: async (id) => {
+      await this.init();
+      const cid = this._docCompany.get(id);
+      if (!cid) return null;
+      const snap = await this._fs.getDoc(this._doc('companies', cid, 'documents', id));
+      return snap.exists() ? { id: snap.id, ...snap.data() } : null;
+    },
+    remove: async (id) => {
+      await this.init();
+      const cid = this._docCompany.get(id);
+      if (cid) await this._fs.deleteDoc(this._doc('companies', cid, 'documents', id));
+    },
+    findByHash: async (companyId, sha) => {
+      await this.init();
+      const q = this._fs.query(this._col('companies', companyId, 'documents'), this._fs.where('sha256', '==', sha), this._fs.limit(1));
+      const snap = await this._fs.getDocs(q);
+      return snap.empty ? null : { id: snap.docs[0].id, ...snap.docs[0].data() };
+    },
+  };
+
+  // ---------- records: electricity | fuel | purchase ----------
+  records = {
+    add: async (companyId, kind, rec) => {
+      await this.init();
+      const id = rec.id || uid();
+      const obj = { ...rec, id, companyId, kind, createdAt: rec.createdAt || now() };
+      await this._fs.setDoc(this._doc('companies', companyId, recCol(kind), id), obj);
+      this._recCompany.set(id, { companyId, kind });
+      return obj;
+    },
+    addMany: async (companyId, kind, recs) => {
+      await this.init();
+      const out = [];
+      const colName = recCol(kind);
+      // Batched writes (<= 400 per batch) for Spark efficiency & atomicity
+      for (let i = 0; i < recs.length; i += 400) {
+        const batch = this._fs.writeBatch(this._db);
+        const slice = recs.slice(i, i + 400);
+        for (const r of slice) {
+          const id = r.id || uid();
+          const obj = { ...r, id, companyId, kind, createdAt: r.createdAt || now() };
+          batch.set(this._doc('companies', companyId, colName, id), obj);
+          this._recCompany.set(id, { companyId, kind });
+          out.push(obj);
+        }
+        await batch.commit();
+      }
+      return out;
+    },
+    list: async (companyId, kind) => {
+      await this.init();
+      const kinds = kind ? [kind] : ['electricity', 'fuel', 'purchase'];
+      const out = [];
+      for (const k of kinds) {
+        const snap = await this._fs.getDocs(this._fs.query(this._col('companies', companyId, recCol(k)), this._fs.limit(1000)));
+        for (const d of snap.docs) {
+          this._recCompany.set(d.id, { companyId, kind: k });
+          out.push({ id: d.id, kind: k, ...d.data() });
+        }
+      }
+      return out;
+    },
+    update: async (id, patch, by, reason) => {
+      await this.init();
+      const meta = this._recCompany.get(id);
+      if (!meta) throw new Error('Record not found in session cache. Reload Records and try again.');
+      const ref = this._doc('companies', meta.companyId, recCol(meta.kind), id);
+      const snap = await this._fs.getDoc(ref);
+      if (!snap.exists()) throw new Error('Record not found');
+      const cur = snap.data();
+      const batch = this._fs.writeBatch(this._db);
+      for (const k of Object.keys(patch)) {
+        if (String(cur[k]) !== String(patch[k])) {
+          const eid = uid();
+          batch.set(this._doc('companies', meta.companyId, 'editLog', eid), {
+            id: eid, companyId: meta.companyId, recordId: id, kind: meta.kind,
+            field: k, oldValue: cur[k] ?? null, newValue: patch[k] ?? null,
+            by: by || 'unknown', at: now(), reason: reason || '',
+          });
+        }
+      }
+      const next = { ...cur, ...patch, updatedAt: now() };
+      batch.set(ref, next);
+      await batch.commit();
+      return { id, ...next };
+    },
+    remove: async (id) => {
+      await this.init();
+      const meta = this._recCompany.get(id);
+      if (!meta) return;
+      await this._fs.deleteDoc(this._doc('companies', meta.companyId, recCol(meta.kind), id));
+    },
+    removeSample: async (companyId) => {
+      await this.init();
+      for (const colName of ['electricity', 'fuel', 'purchases', 'documents']) {
+        const snap = await this._fs.getDocs(this._fs.query(this._col('companies', companyId, colName), this._fs.where('sample', '==', true)));
+        if (snap.empty) continue;
+        for (let i = 0; i < snap.docs.length; i += 400) {
+          const batch = this._fs.writeBatch(this._db);
+          for (const d of snap.docs.slice(i, i + 400)) batch.delete(d.ref);
+          await batch.commit();
+        }
+      }
+    },
+  };
+
+  editLog = {
+    add: async (e) => {
+      await this.init();
+      const id = e.id || uid();
+      const rec = { id, at: now(), ...e };
+      await this._fs.setDoc(this._doc('companies', e.companyId, 'editLog', id), rec);
+      return rec;
+    },
+    list: async (companyId) => {
+      await this.init();
+      const snap = await this._fs.getDocs(this._fs.query(this._col('companies', companyId, 'editLog'), this._fs.orderBy('at', 'desc'), this._fs.limit(300)));
+      return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    },
+  };
+
+  results = {
+    get: async (companyId, fy) => {
+      await this.init();
+      const snap = await this._fs.getDoc(this._doc('companies', companyId, 'results', String(fy)));
+      return snap.exists() ? { id: snap.id, ...snap.data() } : null;
+    },
+    save: async (companyId, fy, data) => {
+      await this.init();
+      const obj = { id: String(fy), companyId, fy, savedAt: now(), ...data };
+      await this._fs.setDoc(this._doc('companies', companyId, 'results', String(fy)), obj);
+      return obj;
+    },
+  };
+
+  upgrades = {
+    list: async (companyId) => {
+      await this.init();
+      const snap = await this._fs.getDocs(this._col('companies', companyId, 'upgrades'));
+      return snap.docs.map((d) => { this._upCompany.set(d.id, companyId); return { id: d.id, ...d.data() }; });
+    },
+    save: async (companyId, u) => {
+      await this.init();
+      const id = u.id || uid();
+      const obj = { ...u, id, companyId, updatedAt: now() };
+      await this._fs.setDoc(this._doc('companies', companyId, 'upgrades', id), obj);
+      this._upCompany.set(id, companyId);
+      return obj;
+    },
+    remove: async (id) => {
+      await this.init();
+      const cid = this._upCompany.get(id);
+      if (cid) await this._fs.deleteDoc(this._doc('companies', cid, 'upgrades', id));
+    },
+  };
+
+  // ---------- passports ----------
+  passports = {
+    create: async (companyId, p) => {
+      await this.init();
+      const id = p.id || randomPassportId();
+      const obj = { companyId, createdAt: now(), sharedWith: [], ...p, id };
+      const batch = this._fs.writeBatch(this._db);
+      batch.set(this._doc('companies', companyId, 'passports', id), obj);
+      batch.set(this._doc('passports_public', id), { id, companyId, createdAt: obj.createdAt, public: obj.public });
+      await batch.commit();
+      this._ppCompany.set(id, companyId);
+      return obj;
+    },
+    list: async (companyId) => {
+      await this.init();
+      const snap = await this._fs.getDocs(this._col('companies', companyId, 'passports'));
+      return snap.docs.map((d) => { this._ppCompany.set(d.id, companyId); return { id: d.id, ...d.data() }; }).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+    },
+    getPublic: async (id) => {
+      await this.init();
+      const snap = await this._fs.getDoc(this._doc('passports_public', id));
+      return snap.exists() ? snap.data().public : null;
+    },
+    get: async (id) => {
+      await this.init();
+      const cid = this._ppCompany.get(id);
+      if (cid) {
+        const s = await this._fs.getDoc(this._doc('companies', cid, 'passports', id));
+        if (s.exists()) return { id: s.id, ...s.data() };
+      }
+      const pub = await this._fs.getDoc(this._doc('passports_public', id));
+      return pub.exists() ? { id: pub.id, ...pub.data() } : null;
+    },
+    share: async (id, buyerCompanyId, on = true) => {
+      await this.init();
+      const cid = this._ppCompany.get(id);
+      if (!cid) throw new Error('Passport company not loaded.');
+      await this._fs.updateDoc(this._doc('companies', cid, 'passports', id), {
+        sharedWith: on ? this._fs.arrayUnion(buyerCompanyId) : this._fs.arrayRemove(buyerCompanyId),
+      });
+    },
+    sharedWithBuyer: async (buyerCompanyId) => {
+      await this.init();
+      const q = this._fs.query(this._fs.collectionGroup(this._db, 'passports'), this._fs.where('sharedWith', 'array-contains', buyerCompanyId), this._fs.orderBy('createdAt', 'desc'));
+      const snap = await this._fs.getDocs(q);
+      return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    },
+  };
+
+  // ---------- reference data ----------
+  benchmarks = {
+    list: async () => {
+      await this.init();
+      const snap = await this._fs.getDocs(this._fs.query(this._col('benchmarks'), this._fs.limit(200)));
+      return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    },
+    save: async (b) => {
+      await this.init();
+      const id = b.id || uid();
+      const obj = { ...b, id };
+      await this._fs.setDoc(this._doc('benchmarks', id), obj);
+      return obj;
+    },
+    remove: async (id) => { await this.init(); await this._fs.deleteDoc(this._doc('benchmarks', id)); },
+  };
+
+  factors = {
+    list: async () => {
+      await this.init();
+      try {
+        const snap = await this._fs.getDocs(this._col('factors'));
+        if (!snap.empty) return snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => a.id.localeCompare(b.id));
+      } catch {}
+      const ef = await (await fetch(new URL('./emission_factors.json', import.meta.url))).json();
+      return ef.versions;
+    },
+    get: async (id) => {
+      await this.init();
+      const snap = await this._fs.getDoc(this._doc('factors', id));
+      return snap.exists() ? { id: snap.id, ...snap.data() } : null;
+    },
+    saveVersion: async (v) => { await this.init(); await this._fs.setDoc(this._doc('factors', v.id), v); return v; },
+    getDefaultId: async () => {
+      await this.init();
+      try {
+        const snap = await this._fs.getDoc(this._doc('meta', 'factorDefault'));
+        return snap.exists() ? snap.data().value : '2026.1';
+      } catch { return '2026.1'; }
+    },
+    setDefaultId: async (value) => { await this.init(); await this._fs.setDoc(this._doc('meta', 'factorDefault'), { value }); },
+  };
+
+  hsn = {
+    get: async () => {
+      await this.init();
+      const snap = await this._fs.getDoc(this._doc('hsnMap', 'current'));
+      if (snap.exists()) return snap.data();
+      return (await fetch(new URL('./hsn_map.json', import.meta.url))).json();
+    },
+    save: async (map) => { await this.init(); await this._fs.setDoc(this._doc('hsnMap', 'current'), { ...map, id: 'current' }); },
+  };
+
+  // ---------- buyer <-> supplier ----------
+  invites = {
+    create: async (companyId) => {
+      await this.init();
+      const al = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      const a = crypto.getRandomValues(new Uint8Array(8));
+      const code = [...a].map((x) => al[x % 32]).join('');
+      const obj = { id: code, companyId, createdAt: now(), used: false };
+      await this._fs.setDoc(this._doc('invites', code), obj);
+      return obj;
+    },
+    redeem: async (buyerCompanyId, code) => {
+      await this.init();
+      const clean = (code || '').trim().toUpperCase();
+      const ref = this._doc('invites', clean);
+      const snap = await this._fs.getDoc(ref);
+      if (!snap.exists()) throw new Error('Invite code not found.');
+      const inv = snap.data();
+      if (inv.used) throw new Error('Invite code was already used.');
+      const batch = this._fs.writeBatch(this._db);
+      batch.update(ref, { used: true });
+      const link = { id: inv.companyId, buyerId: buyerCompanyId, supplierId: inv.companyId, linkedAt: now() };
+      batch.set(this._doc('buyers', buyerCompanyId, 'suppliers', inv.companyId), link);
+      await batch.commit();
+      return link;
+    },
+    listForCompany: async (companyId) => {
+      await this.init();
+      const snap = await this._fs.getDocs(this._fs.query(this._col('invites'), this._fs.where('companyId', '==', companyId)));
+      return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    },
+  };
+
+  links = {
+    forBuyer: async (buyerId) => {
+      await this.init();
+      const snap = await this._fs.getDocs(this._col('buyers', buyerId, 'suppliers'));
+      return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    },
+    forSupplier: async (supplierId) => {
+      await this.init();
+      const snap = await this._fs.getDocs(this._fs.query(this._fs.collectionGroup(this._db, 'suppliers'), this._fs.where('supplierId', '==', supplierId)));
+      return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    },
+    remove: async () => { throw new Error('Link removal requires buyer or supplier ID.'); },
+  };
+
+  async wipeAll() { /* Cloud data is never wiped from client. */ }
+}

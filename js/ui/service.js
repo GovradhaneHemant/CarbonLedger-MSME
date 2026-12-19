@@ -10,8 +10,11 @@ export const S = { user: null, company: null, fy: null, factors: null, assumptio
 export async function loadSession() {
   S.user = await repo.auth.current();
   S.company = S.user && S.user.companyId ? await repo.companies.get(S.user.companyId) : null;
-  S.factors = await loadFactorSets(); S.assumptions = await loadAssumptions();
-  if (S.company && S.fy == null) S.fy = Number(localStorage.getItem('cl_fy')) || S.company.fyStart || fyOfDate(new Date().toISOString().slice(0, 10)) - 1;
+  if (S.user) {
+    S.factors = await loadFactorSets();
+    S.assumptions = await loadAssumptions();
+    if (S.company && S.fy == null) S.fy = Number(localStorage.getItem('cl_fy')) || S.company.fyStart || fyOfDate(new Date().toISOString().slice(0, 10)) - 1;
+  }
   return S;
 }
 export function setFy(fy) { S.fy = Number(fy); localStorage.setItem('cl_fy', String(fy)); }
