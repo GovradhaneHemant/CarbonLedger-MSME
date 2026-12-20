@@ -2,9 +2,9 @@ import { repo, S, canEdit, setFy } from '../service.js';
 import { $, $$, esc, toast, icon, loadCsvLibs, withBtnLoad } from '../dom.js';
 import { t } from '../i18n.js';
 import { fieldsForm, readForm, validate, FIELDS } from '../fields.js';
-import { processFile } from '../../parsers/extract.js';
-import { parseElectricity, overallConfidence } from '../../parsers/electricity.js';
-import { parseFuel, overallFuelConfidence } from '../../parsers/fuel.js';
+import { processFile } from '../../parsers/extract.js?v=20261220';
+import { parseElectricity, overallConfidence } from '../../parsers/electricity.js?v=20261220';
+import { parseFuel, overallFuelConfidence } from '../../parsers/fuel.js?v=20261220';
 import { rowsToPurchases, detectColumns, mapHsn } from '../../core/csv.js';
 import { fyOfDate } from '../../core/units.js';
 

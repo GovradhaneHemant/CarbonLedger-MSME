@@ -1,7 +1,7 @@
 // Browser-only: file -> text pipeline. Files never leave the browser.
 import { loadScript, loadCsvLibs, sha256 } from '../ui/dom.js';
-import { parseElectricity, overallConfidence } from './electricity.js';
-import { parseFuel, overallFuelConfidence } from './fuel.js';
+import { parseElectricity, overallConfidence } from './electricity.js?v=20261220';
+import { parseFuel, overallFuelConfidence } from './fuel.js?v=20261220';
 import { detectColumns } from '../core/csv.js';
 
 const abs = (p) => new URL('../../vendor/' + p, import.meta.url).href;

@@ -65,7 +65,7 @@ async function route() {
   const main = $('#view');
   main.innerHTML = loader(t('common.loading', 'Loading…'));
   try {
-    const mod = await import(`./pages/${page}.js`);
+    const mod = await import(`./pages/${page}.js?v=20261220`);
     if (token !== renderToken) return;
     main.innerHTML = '';
     await mod.render(main, { go, S, rerender: route });
