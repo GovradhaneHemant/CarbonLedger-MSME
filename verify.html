@@ -6,7 +6,7 @@
 <title>Verify a CarbonLedger passport</title>
 <meta name="description" content="Check original bill files against a CarbonLedger Buyer Passport. Files are hashed inside your browser and never uploaded.">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="css/design.css?v=20261219">
+<link rel="stylesheet" href="css/design.css?v=20261220b">
 </head>
 <body>
 <div class="land-wrap">
@@ -28,8 +28,8 @@
   </main>
 </div>
 <script type="module">
-import { repo, ready } from './js/data/repository.js';
-import { matchDocuments, payloadHash } from './js/core/passport.js';
+import { repo, ready } from './js/data/repository.js?v=20261220b';
+import { matchDocuments, payloadHash } from './js/core/passport.js?v=20261220b';
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const sha = async (buf) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', buf))].map((b) => b.toString(16).padStart(2, '0')).join('');

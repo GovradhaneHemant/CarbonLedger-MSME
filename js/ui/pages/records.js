@@ -1,9 +1,9 @@
-import { repo, S, loadData, canEdit } from '../service.js';
-import { $, $$, esc, toast, confirmDialog, emptyState, fmtN, formDialog } from '../dom.js';
-import { t } from '../i18n.js';
-import { fieldsForm, readForm, validate } from '../fields.js';
-import { fyOfDate } from '../../core/units.js';
-import { inr } from '../../core/units.js';
+import { repo, S, loadData, canEdit } from '../service.js?v=20261220b';
+import { $, $$, esc, toast, confirmDialog, emptyState, fmtN, formDialog } from '../dom.js?v=20261220b';
+import { t } from '../i18n.js?v=20261220b';
+import { fieldsForm, readForm, validate } from '../fields.js?v=20261220b';
+import { fyOfDate } from '../../core/units.js?v=20261220b';
+import { inr } from '../../core/units.js?v=20261220b';
 
 const COLS = {
   electricity: [['periodStart', 'Period', (r) => `${r.periodStart} → ${r.periodEnd}`], ['meter', 'Meter'], ['kwh', 'kWh', null, 1], ['kvah', 'kVAh', null, 1], ['pf', 'PF', (r) => r.pf ?? ''], ['amount', '₹ Bill', (r) => (r.amount != null ? inr(r.amount) : ''), 1]],

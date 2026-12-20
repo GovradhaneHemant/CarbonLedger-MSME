@@ -1,7 +1,7 @@
 // FirebaseAdapter (Phase 2): implements the exact same interface as LocalAdapter.
 // Uses ONLY Firebase Authentication (Email/Password) + Cloud Firestore (Spark plan).
 // Files/bytes are NEVER uploaded — only extracted numbers, metadata and SHA-256 hashes.
-import { FIREBASE_CONFIG, EMULATOR } from '../firebase-config.js';
+import { FIREBASE_CONFIG, EMULATOR } from '../firebase-config.js?v=20261220b';
 
 const SDK = '11.10.0';
 const BASE = `https://www.gstatic.com/firebasejs/${SDK}/`;
@@ -616,7 +616,7 @@ export class FirebaseAdapter {
       });
       batch.update(ref, { used: true });
       await batch.commit();
-      await this._fs.setDoc(this._doc('users', user.id), { companyId: inv.companyId }, { merge: true });
+      await this.auth.updateProfile(user.id, { companyId: inv.companyId });
       const company = await this.companies.get(inv.companyId);
       return { company, role };
     },

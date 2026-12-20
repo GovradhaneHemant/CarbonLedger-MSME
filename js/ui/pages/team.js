@@ -1,6 +1,6 @@
-import { repo, isOwner } from '../service.js';
-import { esc, toast, confirmDialog, withBtnLoad } from '../dom.js';
-import { t } from '../i18n.js';
+import { repo, isOwner } from '../service.js?v=20261220b';
+import { esc, toast, confirmDialog, withBtnLoad } from '../dom.js?v=20261220b';
+import { t } from '../i18n.js?v=20261220b';
 
 export async function render(root, { S, rerender }) {
   const c = await repo.companies.get(S.company.id);

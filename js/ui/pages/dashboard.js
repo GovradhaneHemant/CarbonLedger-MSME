@@ -1,8 +1,8 @@
-import { repo, S, footprintFor, canEdit } from '../service.js';
-import { $, $$, esc, emptyState, fmtT, fmtN, loadChart, cssVar, monthLabel, toast } from '../dom.js';
-import { t } from '../i18n.js';
-import { rupees } from '../../core/units.js';
-import { percentileOf, betterThan, sizeBand } from '../../core/benchmark.js';
+import { repo, S, footprintFor, canEdit } from '../service.js?v=20261220b';
+import { $, $$, esc, emptyState, fmtT, fmtN, loadChart, cssVar, monthLabel, toast } from '../dom.js?v=20261220b';
+import { t } from '../i18n.js?v=20261220b';
+import { rupees } from '../../core/units.js?v=20261220b';
+import { percentileOf, betterThan, sizeBand } from '../../core/benchmark.js?v=20261220b';
 
 let charts = [];
 const onTheme = () => { if (window.__dashRedraw) window.__dashRedraw(); };

@@ -1,6 +1,6 @@
-import { repo, S } from '../service.js';
-import { $, $$, esc, toast, formDialog, confirmDialog } from '../dom.js';
-import { t } from '../i18n.js';
+import { repo, S } from '../service.js?v=20261220b';
+import { $, $$, esc, toast, formDialog, confirmDialog } from '../dom.js?v=20261220b';
+import { t } from '../i18n.js?v=20261220b';
 
 export async function render(root, { rerender }) {
   let tab = sessionStorage.getItem('cl_adm') || 'factors';

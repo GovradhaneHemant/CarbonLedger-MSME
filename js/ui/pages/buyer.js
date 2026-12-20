@@ -1,6 +1,6 @@
-import { repo, S } from '../service.js';
-import { $, $$, esc, emptyState, toast, download, fmtN, withBtnLoad, confirmDialog } from '../dom.js';
-import { t } from '../i18n.js';
+import { repo, S } from '../service.js?v=20261220b';
+import { $, $$, esc, emptyState, toast, download, fmtN, withBtnLoad, confirmDialog } from '../dom.js?v=20261220b';
+import { t } from '../i18n.js?v=20261220b';
 
 export async function render(root, { rerender }) {
   const links = await repo.links.forBuyer(S.company.id), shared = await repo.passports.sharedWithBuyer(S.company.id);

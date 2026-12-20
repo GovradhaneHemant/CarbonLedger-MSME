@@ -1,10 +1,10 @@
 // The ONE data-access interface. UI and engine only ever import `repo` from here.
 // Phase 2: switch BACKEND to 'firebase' once js/firebase-config.js has real project values.
 // Offline demo mode remains available with ?backend=local.
-import { LocalAdapter } from './localAdapter.js';
-import { FirebaseAdapter } from './firebaseAdapter.js';
-import { isFirebaseConfigured } from '../firebase-config.js';
-import { seedLocal } from './seed.js';
+import { LocalAdapter } from './localAdapter.js?v=20261220b';
+import { FirebaseAdapter } from './firebaseAdapter.js?v=20261220b';
+import { isFirebaseConfigured } from '../firebase-config.js?v=20261220b';
+import { seedLocal } from './seed.js?v=20261220b';
 
 export const CONFIG = { BACKEND: isFirebaseConfigured() ? 'firebase' : 'local' }; // 'local' | 'firebase'
 
@@ -16,7 +16,7 @@ let adapter;
 if (activeBackend === 'firebase') adapter = new FirebaseAdapter();
 else adapter = new LocalAdapter();
 
-export { randomPassportId } from './localAdapter.js';
+export { randomPassportId } from './localAdapter.js?v=20261220b';
 export const repo = adapter;
 export const ready = adapter.init(activeBackend === 'local' ? seedLocal : undefined);
 export const isDev = () => activeBackend === 'local' && (['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) || new URLSearchParams(location.search).has('dev'));

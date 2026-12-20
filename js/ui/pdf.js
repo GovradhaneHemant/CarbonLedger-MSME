@@ -1,5 +1,5 @@
 // PDF generation (jsPDF + autotable) and QR. Built-in PDF fonts lack the rupee sign, so PDFs write "Rs.".
-import { loadPdfLibs, loadQr } from './dom.js';
+import { loadPdfLibs, loadQr } from './dom.js?v=20261220b';
 
 const rs = (n) => 'Rs. ' + Math.round(n).toLocaleString('en-IN');
 const num = (n, d = 2) => Number(n).toLocaleString('en-IN', { maximumFractionDigits: d, minimumFractionDigits: d });

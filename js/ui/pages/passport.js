@@ -1,9 +1,9 @@
-import { repo, S, footprintFor, canEdit } from '../service.js';
-import { $, $$, esc, emptyState, toast, download, sha256, loadZip, withBtnLoad } from '../dom.js';
-import { t } from '../i18n.js';
-import { buildPassportPayload, payloadHash } from '../../core/passport.js';
-import { randomPassportId } from '../../data/repository.js';
-import { verifyUrl } from '../pdf.js';
+import { repo, S, footprintFor, canEdit } from '../service.js?v=20261220b';
+import { $, $$, esc, emptyState, toast, download, sha256, loadZip, withBtnLoad } from '../dom.js?v=20261220b';
+import { t } from '../i18n.js?v=20261220b';
+import { buildPassportPayload, payloadHash } from '../../core/passport.js?v=20261220b';
+import { randomPassportId } from '../../data/repository.js?v=20261220b';
+import { verifyUrl } from '../pdf.js?v=20261220b';
 
 export async function render(root, { rerender }) {
   const { fp, data, factorSet } = await footprintFor();
@@ -27,15 +27,15 @@ export async function render(root, { rerender }) {
       const payload = buildPassportPayload({ id, company: S.company, fy: S.fy, fp, factorSet, documents: docs, editLog, plan, generatedAt: new Date().toISOString() });
       payload.integrity = { algorithm: 'SHA-256 over canonical JSON without this field', value: await payloadHash(payload, (b) => sha256(b)) };
       await repo.passports.create(S.company.id, { id, fy: S.fy, public: payload });
-      const { passportPdf } = await import('../pdf.js'); const pdf = await passportPdf(payload);
+      const { passportPdf } = await import('../pdf.js?v=20261220b'); const pdf = await passportPdf(payload);
       download(`passport-${id}.pdf`, pdf.output('blob')); setTimeout(() => download(`passport-${id}.json`, new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })), 400);
       toast(t('pp.done', 'Passport created')); setTimeout(rerender, 900);
     } catch (e) { console.error(e); toast(e.message, 'bad'); }
   });
-  $$('[data-pdf]', root).forEach((b) => (b.onclick = () => withBtnLoad(b, 'PDF…', async () => { const p = list.find((x) => x.id === b.dataset.pdf); const { passportPdf } = await import('../pdf.js'); download(`passport-${p.id}.pdf`, (await passportPdf(p.public)).output('blob')); })));
+  $$('[data-pdf]', root).forEach((b) => (b.onclick = () => withBtnLoad(b, 'PDF…', async () => { const p = list.find((x) => x.id === b.dataset.pdf); const { passportPdf } = await import('../pdf.js?v=20261220b'); download(`passport-${p.id}.pdf`, (await passportPdf(p.public)).output('blob')); })));
   $$('[data-json]', root).forEach((b) => (b.onclick = () => { const p = list.find((x) => x.id === b.dataset.json); download(`passport-${p.id}.json`, new Blob([JSON.stringify(p.public, null, 2)], { type: 'application/json' })); }));
   $$('[data-zip]', root).forEach((b) => (b.onclick = () => withBtnLoad(b, t('common.zipping', 'Packing…'), async () => {
-    const p = list.find((x) => x.id === b.dataset.zip), JSZip = await loadZip(), zip = new JSZip(), { passportPdf } = await import('../pdf.js');
+    const p = list.find((x) => x.id === b.dataset.zip), JSZip = await loadZip(), zip = new JSZip(), { passportPdf } = await import('../pdf.js?v=20261220b');
     zip.file(`passport-${p.id}.pdf`, (await passportPdf(p.public)).output('arraybuffer')); zip.file(`passport-${p.id}.json`, JSON.stringify(p.public, null, 2));
     const known = new Set(p.public.documents.map((d) => d.sha256)); let n = 0;
     for (const f of picked) { const buf = await f.arrayBuffer(); if (known.has(await sha256(buf))) { zip.file('evidence/' + f.name, buf); n++; } }
