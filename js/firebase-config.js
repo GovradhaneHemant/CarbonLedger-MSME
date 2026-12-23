@@ -10,9 +10,9 @@ export const FIREBASE_CONFIG = {
   appId: '1:146032822972:web:59d155719d5eeec2891eb9',
 };
 
-// Optional free Firebase App Check (reCAPTCHA v3 site key — safe to be public).
-// Leave empty until registered in Firebase Console -> App Check -> Apps.
-export const APP_CHECK_SITE_KEY = '';
+// Free Firebase App Check (Fraud Defense / reCAPTCHA Enterprise public site key).
+// Safe to be public; registered in Firebase Console -> App Check -> Apps -> CarbonLedger Web.
+export const APP_CHECK_SITE_KEY = '6Lfu2E4uAAAAAHyh95QhriVrVv8r5nY8zbyFhVMy';
 
 export const EMULATOR = {
   enabled: false,

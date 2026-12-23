@@ -2,8 +2,8 @@
 // Phase 2: switch BACKEND to 'firebase' once js/firebase-config.js has real project values.
 // Offline demo mode remains available with ?backend=local.
 import { LocalAdapter } from './localAdapter.js?v=20261223';
-import { FirebaseAdapter } from './firebaseAdapter.js?v=20261223';
-import { isFirebaseConfigured } from '../firebase-config.js?v=20261223b';
+import { FirebaseAdapter } from './firebaseAdapter.js?v=20261223d';
+import { isFirebaseConfigured } from '../firebase-config.js?v=20261223d';
 
 export const CONFIG = { BACKEND: isFirebaseConfigured() ? 'firebase' : 'local' }; // 'local' | 'firebase'
 

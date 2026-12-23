@@ -1,7 +1,7 @@
 // FirebaseAdapter (Phase 2): implements the exact same interface as LocalAdapter.
 // Uses ONLY Firebase Authentication (Email/Password) + Cloud Firestore (Spark plan).
 // Files/bytes are NEVER uploaded — only extracted numbers, metadata and SHA-256 hashes.
-import { FIREBASE_CONFIG, EMULATOR, APP_CHECK_SITE_KEY } from '../firebase-config.js?v=20261223b';
+import { FIREBASE_CONFIG, EMULATOR, APP_CHECK_SITE_KEY } from '../firebase-config.js?v=20261223d';
 
 const SDK = '11.10.0';
 const BASE = `https://www.gstatic.com/firebasejs/${SDK}/`;
@@ -96,7 +96,7 @@ export class FirebaseAdapter {
         try {
           const acMod = await import(BASE + 'firebase-app-check.js');
           acMod.initializeAppCheck(this._app, {
-            provider: new acMod.ReCaptchaV3Provider(APP_CHECK_SITE_KEY),
+            provider: new acMod.ReCaptchaEnterpriseProvider(APP_CHECK_SITE_KEY),
             isTokenAutoRefreshEnabled: true,
           });
         } catch (e) {
