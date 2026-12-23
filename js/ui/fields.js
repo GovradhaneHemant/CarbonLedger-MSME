@@ -1,6 +1,6 @@
 // Field definitions shared by review, manual entry and record editing.
-import { esc } from './dom.js?v=20261220b';
-import { t } from './i18n.js?v=20261220b';
+import { esc } from './dom.js?v=20261223';
+import { t } from './i18n.js?v=20261223';
 
 export const FIELDS = {
   electricity: [

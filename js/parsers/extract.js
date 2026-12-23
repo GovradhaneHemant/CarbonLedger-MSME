@@ -1,8 +1,8 @@
 // Browser-only: file -> text pipeline. Files never leave the browser.
-import { loadScript, loadCsvLibs, sha256 } from '../ui/dom.js?v=20261220b';
-import { parseElectricity, overallConfidence } from './electricity.js?v=20261220b';
-import { parseFuel, overallFuelConfidence } from './fuel.js?v=20261220b';
-import { detectColumns } from '../core/csv.js?v=20261220b';
+import { loadScript, loadCsvLibs, sha256 } from '../ui/dom.js?v=20261223';
+import { parseElectricity, overallConfidence } from './electricity.js?v=20261223';
+import { parseFuel, overallFuelConfidence } from './fuel.js?v=20261223';
+import { detectColumns } from '../core/csv.js?v=20261223';
 
 const abs = (p) => new URL('../../vendor/' + p, import.meta.url).href;
 let pdfjs, ocr, ocrLang;
@@ -110,14 +110,22 @@ export function classify(text, name = '') {
 export async function processFile(file, opts = {}) {
   const buf = await file.arrayBuffer(), hash = await sha256(buf), ext = (file.name.split('.').pop() || '').toLowerCase();
   const out = { name: file.name, size: file.size, mime: file.type, sha256: hash, usedOcr: false, flags: [] };
+  const MAX_BYTES = 20 * 1024 * 1024;
+  if (file.size > MAX_BYTES) { out.kind = 'unknown'; out.text = ''; out.flags.push('file_too_large'); return out; }
   if (['csv', 'tsv', 'txt'].includes(ext) && !/bill|invoice/i.test(file.name) && (ext !== 'txt')) {
     const { Papa } = await loadCsvLibs(); const r = Papa.parse(new TextDecoder().decode(buf), { skipEmptyLines: true });
     return ledgerResult(out, r.data);
   }
   if (['xlsx', 'xls'].includes(ext)) {
-    const { XLSX } = await loadCsvLibs(); const wb = XLSX.read(buf, { type: 'array', cellDates: false });
-    const sheet = wb.Sheets[wb.SheetNames[0]]; const data = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: false, defval: '', dateNF: 'yyyy-mm-dd' });
-    return ledgerResult(out, data.filter((r) => r.some((c) => String(c).trim() !== '')));
+    if (file.size > 10 * 1024 * 1024) { out.kind = 'unknown'; out.text = ''; out.flags.push('file_too_large'); return out; }
+    const { XLSX } = await loadCsvLibs();
+    const wb = XLSX.read(buf, { type: 'array', cellDates: false, cellFormula: false, cellHTML: false, sheetRows: 5000 });
+    const sheet = wb.Sheets[wb.SheetNames[0]];
+    const data = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: false, defval: '', dateNF: 'yyyy-mm-dd' });
+    const safeRows = data
+      .map((r) => (Array.isArray(r) ? r.map((c) => String(c ?? '')) : []))
+      .filter((r) => r.some((c) => c.trim() !== ''));
+    return ledgerResult(out, safeRows);
   }
   let text = '';
   if (ext === 'pdf' || file.type === 'application/pdf') {

@@ -43,6 +43,9 @@ service cloud.firestore {
     function validNum(v) {
       return (v is int || v is float) && v >= 0 && v < 100000000000000;
     }
+    function optNum(d, k) {
+      return !(k in d) || d[k] == null || validNum(d[k]);
+    }
     function isValidCompanyData(d) {
       return d.keys().hasAll(['name', 'type', 'members'])
         && validStr(d.name, 200)
@@ -51,6 +54,17 @@ service cloud.firestore {
         && d.members.size() >= 1
         && d.members.size() <= 50;
     }
+    // User can only point users/{uid}.companyId to null, its existing value, or a company they are actually a member of.
+    function validCompanyAssignment(userId) {
+      return !('companyId' in request.resource.data)
+        || request.resource.data.companyId == null
+        || request.resource.data.companyId == resource.data.get('companyId', null)
+        || (
+          request.resource.data.companyId is string
+          && exists(/databases/$(database)/documents/companies/$(request.resource.data.companyId))
+          && userId in get(/databases/$(database)/documents/companies/$(request.resource.data.companyId)).data.members
+        );
+    }
 
     // ---------- Users ----------
     match /users/{userId} {
@@ -58,20 +72,28 @@ service cloud.firestore {
       allow get: if isSignedIn() && (uid() == userId || isAdmin());
       allow list: if isAdmin();
 
-      // Users can create their own profile (never self-assign 'admin').
+      // Users can create their own profile (never self-assign 'admin', 'verified: true', or another companyId).
       allow create: if isSignedIn()
         && uid() == userId
         && request.resource.data.role in ['owner', 'accountant', 'buyer']
         && validStr(request.resource.data.email, 200)
-        && validStr(request.resource.data.name, 160);
+        && validStr(request.resource.data.name, 160)
+        && (!('companyId' in request.resource.data) || request.resource.data.companyId == null)
+        && (!('verified' in request.resource.data) || request.resource.data.verified == false);
 
-      // Users can update safe fields on their own profile; only admin can change role.
+      // Users can update safe fields on their own profile; only admin can change role; companyId must be a real membership.
       allow update: if isSignedIn() && (
         isAdmin()
         || (
           uid() == userId
           && request.resource.data.role == resource.data.role
           && request.resource.data.email == resource.data.email
+          && validCompanyAssignment(userId)
+          && (
+            !('verified' in request.resource.data)
+            || request.resource.data.verified == resource.data.get('verified', false)
+            || request.auth.token.email_verified == true
+          )
         )
       );
       allow delete: if false;
@@ -85,8 +107,11 @@ service cloud.firestore {
         && get(invPath).data.used == false
         && get(invPath).data.get('type', 'buyer') == 'team'
         && get(invPath).data.companyId == companyId
+        && get(invPath).data.role in ['accountant', 'owner']
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members', 'memberMeta', 'lastInviteCode', 'updatedAt'])
         && request.resource.data.members.diff(resource.data.members).affectedKeys().hasOnly([uid()])
         && request.resource.data.members[uid()] == get(invPath).data.role
+        && request.resource.data.get('memberMeta', {}).diff(resource.data.get('memberMeta', {})).affectedKeys().hasOnly([uid()])
         && request.resource.data.name == resource.data.name
         && request.resource.data.type == resource.data.type;
     }
@@ -94,18 +119,29 @@ service cloud.firestore {
     // ---------- Companies ----------
     match /companies/{companyId} {
       allow get: if isAdmin() || isMember(companyId)
-        || (isVerified() && exists(/databases/$(database)/documents/buyers/$(userDoc().data.companyId)/suppliers/$(companyId)))
-        || (isVerified() && exists(/databases/$(database)/documents/buyers/$(companyId)/suppliers/$(userDoc().data.companyId)));
+        || (isVerified() && userDoc().data.companyId != null && exists(/databases/$(database)/documents/buyers/$(userDoc().data.companyId)/suppliers/$(companyId)))
+        || (isVerified() && userDoc().data.companyId != null && exists(/databases/$(database)/documents/buyers/$(companyId)/suppliers/$(userDoc().data.companyId)));
       allow list: if isAdmin() || (isVerified() && resource.data.members[uid()] in ['owner', 'accountant', 'buyer', 'admin']);
 
       allow create: if isVerified()
         && isValidCompanyData(request.resource.data)
         && (uid() in request.resource.data.members)
-        && (request.resource.data.members[uid()] in ['owner', 'buyer'] || isAdmin());
+        && (
+          (request.resource.data.members[uid()] in ['owner', 'buyer'] && request.resource.data.type in ['supplier', 'buyer'] && request.resource.data.members.size() == 1)
+          || isAdmin()
+        );
 
       allow update: if isVerified()
         && isValidCompanyData(request.resource.data)
-        && (isOwnerOrAdmin(companyId) || validTeamJoin(companyId));
+        && (
+          isAdmin()
+          || (
+            isOwnerOrAdmin(companyId)
+            && request.resource.data.type == resource.data.type
+            && !('admin' in request.resource.data.members.values())
+          )
+          || validTeamJoin(companyId)
+        );
 
       allow delete: if false;
 
@@ -114,7 +150,8 @@ service cloud.firestore {
         allow read: if isMember(companyId) || isAdmin();
         allow create: if isEditor(companyId)
           && validStr(request.resource.data.name, 260)
-          && validStr(request.resource.data.sha256, 64)
+          && request.resource.data.sha256 is string
+          && request.resource.data.sha256.matches('^[0-9a-f]{64}$')
           && request.resource.data.size is int && request.resource.data.size >= 0 && request.resource.data.size < 100000000;
         allow update: if false; // hashes are immutable
         allow delete: if isEditor(companyId) && resource.data.sample == true;
@@ -125,7 +162,10 @@ service cloud.firestore {
         allow read: if isMember(companyId) || isAdmin();
         allow create, update: if isEditor(companyId)
           && validStr(request.resource.data.periodStart, 10)
-          && validStr(request.resource.data.periodEnd, 10);
+          && validStr(request.resource.data.periodEnd, 10)
+          && optNum(request.resource.data, 'kwh')
+          && optNum(request.resource.data, 'kvah')
+          && optNum(request.resource.data, 'amount');
         allow delete: if isEditor(companyId);
       }
 
@@ -135,7 +175,8 @@ service cloud.firestore {
         allow create, update: if isEditor(companyId)
           && validStr(request.resource.data.date, 10)
           && validStr(request.resource.data.fuelType, 40)
-          && validNum(request.resource.data.qty);
+          && validNum(request.resource.data.qty)
+          && optNum(request.resource.data, 'amount');
         allow delete: if isEditor(companyId);
       }
 
@@ -143,16 +184,19 @@ service cloud.firestore {
       match /purchases/{recId} {
         allow read: if isMember(companyId) || isAdmin();
         allow create, update: if isEditor(companyId)
-          && validStr(request.resource.data.date, 10);
+          && validStr(request.resource.data.date, 10)
+          && optNum(request.resource.data, 'qty')
+          && optNum(request.resource.data, 'value');
         allow delete: if isEditor(companyId);
       }
 
-      // Subcollection: editLog (APPEND-ONLY)
+      // Subcollection: editLog (APPEND-ONLY, cannot forge author email)
       match /editLog/{entryId} {
         allow read: if isMember(companyId) || isAdmin();
         allow create: if isEditor(companyId)
           && validStr(request.resource.data.field, 80)
-          && validStr(request.resource.data.by, 200);
+          && validStr(request.resource.data.by, 200)
+          && request.resource.data.by == request.auth.token.email;
         allow update, delete: if false;
       }
 
@@ -172,9 +216,9 @@ service cloud.firestore {
       // Subcollection: private passport records
       match /passports/{passportId} {
         allow get: if isMember(companyId) || isAdmin()
-          || (isVerified() && userDoc().data.companyId in resource.data.sharedWith);
+          || (isVerified() && userDoc().data.companyId != null && userDoc().data.companyId in resource.data.sharedWith);
         allow list: if isMember(companyId) || isAdmin()
-          || (isVerified() && userDoc().data.companyId in resource.data.sharedWith);
+          || (isVerified() && userDoc().data.companyId != null && userDoc().data.companyId in resource.data.sharedWith);
         allow create: if isEditor(companyId)
           && request.resource.data.companyId == companyId
           && request.resource.data.public is map;
@@ -190,18 +234,30 @@ service cloud.firestore {
       allow get: if true;
       allow list: if false;
       allow create: if isVerified()
+        && request.resource.data.id == passportId
+        && validStr(passportId, 64)
+        && request.resource.data.companyId is string
         && isEditor(request.resource.data.companyId)
-        && request.resource.data.public is map
-        && validStr(request.resource.data.id, 64);
+        && request.resource.data.public is map;
       allow update, delete: if false;
     }
 
-    // ---------- Buyer <-> Supplier links ----------
+    // ---------- Buyer <-> Supplier links (requires valid unused buyer invite code on create) ----------
+    function validBuyerLink(buyerId, supplierId) {
+      let code = request.resource.data.inviteCode;
+      let invPath = /databases/$(database)/documents/invites/$(code);
+      return code is string
+        && exists(invPath)
+        && get(invPath).data.used == false
+        && get(invPath).data.get('type', 'buyer') == 'buyer'
+        && get(invPath).data.companyId == supplierId;
+    }
     match /buyers/{buyerId}/suppliers/{supplierId} {
       allow read: if isMember(buyerId) || isMember(supplierId) || isAdmin();
       allow create: if isMember(buyerId)
         && request.resource.data.supplierId == supplierId
-        && request.resource.data.buyerId == buyerId;
+        && request.resource.data.buyerId == buyerId
+        && validBuyerLink(buyerId, supplierId);
       allow delete: if isMember(buyerId) || isOwnerOrAdmin(supplierId);
       allow update: if false;
     }
@@ -211,7 +267,9 @@ service cloud.firestore {
       allow get: if isVerified(); // look up a known 8-char code to redeem
       allow list: if isVerified() && (isMember(resource.data.companyId) || isAdmin());
       allow create: if request.resource.data.used == false
-        && validStr(code, 16)
+        && code is string
+        && code.size() >= 8 && code.size() <= 16
+        && code.matches('^[A-Z0-9]+$')
         && (
           (request.resource.data.get('type', 'buyer') == 'buyer' && isEditor(request.resource.data.companyId))
           || (request.resource.data.type == 'team' && request.resource.data.role in ['accountant', 'owner'] && isOwnerOrAdmin(request.resource.data.companyId))
@@ -219,8 +277,7 @@ service cloud.firestore {
       allow update: if isVerified()
         && resource.data.used == false
         && request.resource.data.used == true
-        && request.resource.data.companyId == resource.data.companyId
-        && request.resource.data.get('type', 'buyer') == resource.data.get('type', 'buyer');
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['used']);
       allow delete: if isOwnerOrAdmin(resource.data.companyId);
     }
 
@@ -231,7 +288,15 @@ service cloud.firestore {
     }
     match /benchmarks/{id} {
       allow read: if isSignedIn();
-      allow create: if isAdmin() || (isVerified() && request.resource.data.contribution == true && validNum(request.resource.data.intensity));
+      allow create: if isAdmin() || (
+        isVerified()
+        && request.resource.data.contribution == true
+        && validNum(request.resource.data.intensity)
+        && request.resource.data.keys().hasOnly(['id', 'contribution', 'sector', 'cluster', 'sizeBand', 'intensity', 'fy'])
+        && validStr(request.resource.data.get('sector', ''), 40)
+        && validStr(request.resource.data.get('cluster', ''), 120)
+        && validStr(request.resource.data.get('sizeBand', ''), 40)
+      );
       allow update, delete: if isAdmin();
     }
     match /hsnMap/{version} {
@@ -247,15 +312,15 @@ service cloud.firestore {
     match /{path=**}/suppliers/{supplierId} {
       allow list: if isVerified() && (
         isAdmin()
-        || resource.data.supplierId == userDoc().data.companyId
-        || resource.data.buyerId == userDoc().data.companyId
+        || (userDoc().data.companyId != null && resource.data.supplierId == userDoc().data.companyId)
+        || (userDoc().data.companyId != null && resource.data.buyerId == userDoc().data.companyId)
       );
     }
     match /{path=**}/passports/{passportId} {
       allow list: if isVerified() && (
         isAdmin()
-        || resource.data.companyId == userDoc().data.companyId
-        || userDoc().data.companyId in resource.data.sharedWith
+        || (userDoc().data.companyId != null && resource.data.companyId == userDoc().data.companyId)
+        || (userDoc().data.companyId != null && userDoc().data.companyId in resource.data.sharedWith)
       );
     }
 

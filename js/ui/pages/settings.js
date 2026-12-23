@@ -1,8 +1,8 @@
-import { repo, isOwner } from '../service.js?v=20261220b';
-import { esc, toast, confirmDialog, withBtnLoad } from '../dom.js?v=20261220b';
-import { t } from '../i18n.js?v=20261220b';
-import { STATES, DISCOMS, SECTORS, GSTIN_RE } from '../auth.js?v=20261220b';
-import { loadAssumptions, saveAssumptions } from '../../data/repository.js?v=20261220b';
+import { repo, isOwner } from '../service.js?v=20261223';
+import { esc, toast, confirmDialog, withBtnLoad } from '../dom.js?v=20261223';
+import { t } from '../i18n.js?v=20261223';
+import { STATES, DISCOMS, SECTORS, GSTIN_RE } from '../auth.js?v=20261223';
+import { loadAssumptions, saveAssumptions } from '../../data/repository.js?v=20261223';
 
 export async function render(root, { S, rerender }) {
   const c = S.company;
@@ -68,7 +68,7 @@ export async function render(root, { S, rerender }) {
   const mig = root.querySelector('#migrate');
   if (mig) mig.onclick = () => withBtnLoad(mig, t('common.importing', 'Importing…'), async () => {
     try {
-      const { migrateLocalToRemote } = await import('../../data/migrate.js?v=20261220b');
+      const { migrateLocalToRemote } = await import('../../data/migrate.js?v=20261223');
       const r = await migrateLocalToRemote(repo, c.id);
       toast(`Imported ${r.documents} docs, ${r.records} records, ${r.upgrades} upgrades, ${r.passports} passports`);
     } catch (e) { toast(e.message, 'bad'); }

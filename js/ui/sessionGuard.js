@@ -1,6 +1,6 @@
 // Browser session guard: 15-minute inactivity auto-logout that persists across
 // tab close, Chrome close, sleep, and full PC power off/reboot via localStorage.
-import { IDLE_TIMEOUT_MS, IDLE_WARN_MS, parseTimestamp, isSessionExpired, remainingMs, shouldWarn } from '../core/session.js?v=20261220b';
+import { IDLE_TIMEOUT_MS, IDLE_WARN_MS, parseTimestamp, isSessionExpired, remainingMs, shouldWarn } from '../core/session.js?v=20261223';
 
 export const LAST_ACTIVE_KEY = 'cl_last_active';
 export const EXPIRED_FLAG_KEY = 'cl_session_expired';

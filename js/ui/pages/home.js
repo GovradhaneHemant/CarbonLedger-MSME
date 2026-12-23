@@ -1,7 +1,7 @@
-import { esc, icon, emptyState, fmtT, fmtN } from '../dom.js?v=20261220b';
-import { t } from '../i18n.js?v=20261220b';
-import { footprintFor } from '../service.js?v=20261220b';
-import { rupees } from '../../core/units.js?v=20261220b';
+import { esc, icon, emptyState, fmtT, fmtN } from '../dom.js?v=20261223';
+import { t } from '../i18n.js?v=20261223';
+import { footprintFor } from '../service.js?v=20261223';
+import { rupees } from '../../core/units.js?v=20261223';
 
 export async function render(root, { S }) {
   const { fp, data } = await footprintFor();

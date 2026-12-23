@@ -4,3 +4,11 @@ playwright-report/
 firestore-debug.log
 .firebase/
 test_pdfs/
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.bak
+*.orig
+*.log

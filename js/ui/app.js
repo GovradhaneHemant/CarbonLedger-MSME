@@ -1,10 +1,10 @@
 // App shell: hash router, role-aware navigation, theme + language.
-import { ready, repo } from '../data/repository.js?v=20261220b';
-import { $, esc, icon, logoMark, loader, toast, confirmDialog } from './dom.js?v=20261220b';
-import { initLang, setLang, t, LANGS, getLang } from './i18n.js?v=20261220b';
-import { S, loadSession, setFy } from './service.js?v=20261220b';
-import { renderLogin, renderRegister, renderVerify, renderForgot, renderOnboarding } from './auth.js?v=20261220b';
-import { startSessionGuard, stopSessionGuard, clearSessionTimestamp } from './sessionGuard.js?v=20261220b';
+import { ready, repo } from '../data/repository.js?v=20261223';
+import { $, esc, icon, logoMark, loader, toast, confirmDialog } from './dom.js?v=20261223';
+import { initLang, setLang, t, LANGS, getLang } from './i18n.js?v=20261223';
+import { S, loadSession, setFy } from './service.js?v=20261223';
+import { renderLogin, renderRegister, renderVerify, renderForgot, renderOnboarding } from './auth.js?v=20261223';
+import { startSessionGuard, stopSessionGuard, clearSessionTimestamp } from './sessionGuard.js?v=20261223';
 
 const root = $('#app');
 const NAV = {
@@ -65,7 +65,7 @@ async function route() {
   const main = $('#view');
   main.innerHTML = loader(t('common.loading', 'Loading…'));
   try {
-    const mod = await import(`./pages/${page}.js?v=20261220b`);
+    const mod = await import(`./pages/${page}.js?v=20261223`);
     if (token !== renderToken) return;
     main.innerHTML = '';
     await mod.render(main, { go, S, rerender: route });

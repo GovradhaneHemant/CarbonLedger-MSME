@@ -1,6 +1,6 @@
-import { repo, isOwner } from '../service.js?v=20261220b';
-import { esc, toast, confirmDialog, withBtnLoad } from '../dom.js?v=20261220b';
-import { t } from '../i18n.js?v=20261220b';
+import { repo, isOwner } from '../service.js?v=20261223';
+import { esc, toast, confirmDialog, withBtnLoad } from '../dom.js?v=20261223';
+import { t } from '../i18n.js?v=20261223';
 
 export async function render(root, { S, rerender }) {
   const c = await repo.companies.get(S.company.id);
@@ -9,7 +9,7 @@ export async function render(root, { S, rerender }) {
   <section class="card">
     <div class="row between"><h2>${t('team.members', 'Team members')}</h2></div>
     <div class="table-wrap"><table class="cards"><thead><tr><th>${t('auth.name', 'Name')}</th><th>${t('auth.email', 'Email')}</th><th>${t('team.role', 'Role')}</th><th></th></tr></thead><tbody>
-    ${(c.members || []).map((m) => `<tr><td data-label="${t('auth.name', 'Name')}">${esc(m.name)}</td><td data-label="${t('auth.email', 'Email')}">${esc(m.email)}</td><td data-label="${t('team.role', 'Role')}"><span class="chip">${esc(t('role.' + m.role, m.role))}</span></td><td data-label="">${owner && m.uid !== S.user.id ? `<button class="btn small danger" data-rm="${m.uid}">${t('common.remove', 'Remove')}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>
+    ${(c.members || []).map((m) => `<tr><td data-label="${t('auth.name', 'Name')}">${esc(m.name)}</td><td data-label="${t('auth.email', 'Email')}">${esc(m.email)}</td><td data-label="${t('team.role', 'Role')}"><span class="chip">${esc(t('role.' + m.role, m.role))}</span></td><td data-label="">${owner && m.uid !== S.user.id ? `<button class="btn small danger" data-rm="${esc(m.uid)}">${t('common.remove', 'Remove')}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>
     <p class="hint">${t('team.help', 'Owners can manage team members, company settings and everything else. Accountants can upload, edit records and create passports but cannot manage the team or company settings.')}</p>
   </section>
 

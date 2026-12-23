@@ -3,7 +3,7 @@
 import { test, before, after, beforeEach } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs, writeBatch } from 'firebase/firestore';
 
 let env;
 const RULES = readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8');
@@ -35,7 +35,7 @@ beforeEach(async () => {
     await setDoc(doc(db, 'companies', 'c_sup', 'passports', 'CL-ABC'), { id: 'CL-ABC', companyId: 'c_sup', sharedWith: ['c_buy'], createdAt: '2025-05-01T00:00:00Z', public: { total: 10 } });
     await setDoc(doc(db, 'passports_public', 'CL-ABC'), { id: 'CL-ABC', companyId: 'c_sup', public: { total: 10 } });
     await setDoc(doc(db, 'factors', '2026.1'), { id: '2026.1', label: 'Default', factors: { grid_in: { value: 0.675 } } });
-    await setDoc(doc(db, 'invites', 'ABCD1234'), { id: 'ABCD1234', companyId: 'c_sup', used: false });
+    await setDoc(doc(db, 'invites', 'ABCD1234'), { id: 'ABCD1234', companyId: 'c_sup', type: 'buyer', used: false });
   });
 });
 
@@ -57,19 +57,26 @@ test('unverified users are blocked from company data', async () => {
   await assertFails(getDoc(doc(db, 'companies', 'c_sup', 'electricity', 'e1')));
 });
 
-test('users cannot self-assign admin role', async () => {
+test('users cannot self-assign admin role, verified=true, or foreign companyId', async () => {
   const db = verified('u_new', 'new@x.in');
+  const unv = unverified('u_unv', 'unv@x.in');
   await assertFails(setDoc(doc(db, 'users', 'u_new'), { id: 'u_new', email: 'new@x.in', name: 'Bad', role: 'admin' }));
-  await assertSucceeds(setDoc(doc(db, 'users', 'u_new'), { id: 'u_new', email: 'new@x.in', name: 'Ok', role: 'owner' }));
+  await assertFails(setDoc(doc(db, 'users', 'u_new'), { id: 'u_new', email: 'new@x.in', name: 'Bad', role: 'owner', companyId: 'c_buy' }));
+  await assertFails(setDoc(doc(unv, 'users', 'u_unv'), { id: 'u_unv', email: 'unv@x.in', name: 'Bad', role: 'owner', verified: true }));
+  await assertSucceeds(setDoc(doc(db, 'users', 'u_new'), { id: 'u_new', email: 'new@x.in', name: 'Ok', role: 'owner', companyId: null, verified: false }));
   await assertFails(updateDoc(doc(db, 'users', 'u_new'), { role: 'admin' }));
+  // Critical IDOR fix: cannot spoof companyId to read another company's shared passports or suppliers
+  await assertFails(updateDoc(doc(db, 'users', 'u_new'), { companyId: 'c_buy' }));
+  await assertFails(updateDoc(doc(db, 'users', 'u_new'), { companyId: 'c_sup' }));
 });
 
-test('owner and accountant can edit records and append editLog, but cannot alter/delete editLog', async () => {
+test('owner and accountant can edit records and append editLog, but cannot forge author or alter/delete editLog', async () => {
   const owner = verified('u_owner', 'o@s.in');
   const acc = verified('u_acc', 'a@s.in');
   await assertSucceeds(getDoc(doc(owner, 'companies', 'c_sup', 'electricity', 'e1')));
   await assertSucceeds(setDoc(doc(acc, 'companies', 'c_sup', 'fuel', 'f1'), { date: '2025-04-05', fuelType: 'diesel', qty: 100 }));
   await assertSucceeds(setDoc(doc(acc, 'companies', 'c_sup', 'editLog', 'l2'), { field: 'qty', by: 'a@s.in', at: '2025-05-02T00:00:00Z' }));
+  await assertFails(setDoc(doc(acc, 'companies', 'c_sup', 'editLog', 'l3'), { field: 'qty', by: 'o@s.in', at: '2025-05-02T00:00:00Z' }));
   await assertFails(updateDoc(doc(owner, 'companies', 'c_sup', 'editLog', 'l1'), { newValue: 1 }));
   await assertFails(deleteDoc(doc(owner, 'companies', 'c_sup', 'editLog', 'l1')));
 });
@@ -81,19 +88,26 @@ test('outsider cannot read or write another company', async () => {
   await assertFails(setDoc(doc(out, 'companies', 'c_sup', 'fuel', 'f9'), { date: '2025-04-05', fuelType: 'diesel', qty: 10 }));
 });
 
-test('buyer reads ONLY shared passport, NOT raw supplier records', async () => {
+test('buyer reads ONLY shared passport, NOT raw supplier records, and MUST use valid invite code to link', async () => {
   const buyer = verified('u_buyer', 'b@v.in');
   await assertSucceeds(getDoc(doc(buyer, 'companies', 'c_sup', 'passports', 'CL-ABC')));
   await assertFails(getDoc(doc(buyer, 'companies', 'c_sup', 'electricity', 'e1')));
   await assertFails(getDoc(doc(buyer, 'companies', 'c_sup', 'editLog', 'l1')));
-  await assertSucceeds(updateDoc(doc(buyer, 'invites', 'ABCD1234'), { used: true }));
-  await assertSucceeds(setDoc(doc(buyer, 'buyers', 'c_buy', 'suppliers', 'c_sup'), { buyerId: 'c_buy', supplierId: 'c_sup' }));
+  // Linking WITHOUT a valid invite code must FAIL
+  await assertFails(setDoc(doc(buyer, 'buyers', 'c_buy', 'suppliers', 'c_out'), { buyerId: 'c_buy', supplierId: 'c_out' }));
+  // Redeeming via atomic batch WITH valid unused buyer invite code must SUCCEED
+  const batch = writeBatch(buyer);
+  batch.update(doc(buyer, 'invites', 'ABCD1234'), { used: true });
+  batch.set(doc(buyer, 'buyers', 'c_buy', 'suppliers', 'c_sup'), { buyerId: 'c_buy', supplierId: 'c_sup', inviteCode: 'ABCD1234' });
+  await assertSucceeds(batch.commit());
 });
 
-test('owner updates company settings; accountant cannot update company members', async () => {
+test('owner updates company settings; cannot escalate type/role to admin; accountant cannot update company', async () => {
   const owner = verified('u_owner', 'o@s.in');
   const acc = verified('u_acc', 'a@s.in');
   await assertSucceeds(updateDoc(doc(owner, 'companies', 'c_sup'), { name: 'Supplier Pvt Ltd' }));
+  await assertFails(updateDoc(doc(owner, 'companies', 'c_sup'), { type: 'admin' }));
+  await assertFails(updateDoc(doc(owner, 'companies', 'c_sup'), { 'members.u_owner': 'admin' }));
   await assertFails(updateDoc(doc(acc, 'companies', 'c_sup'), { name: 'Hacked' }));
 });
 
@@ -105,25 +119,35 @@ test('factors readable by signed-in, writable by admin only', async () => {
   await assertSucceeds(setDoc(doc(admin, 'factors', '2027.1'), { id: '2027.1', label: 'Official' }));
 });
 
-test('documents enforce size & hash constraints and cannot be updated', async () => {
+test('documents enforce valid 64-hex sha256 & size constraints and cannot be updated', async () => {
   const owner = verified('u_owner', 'o@s.in');
+  await assertFails(setDoc(doc(owner, 'companies', 'c_sup', 'documents', 'bad'), { name: 'bill.pdf', sha256: 'not-a-hash', size: 100 }));
   await assertSucceeds(setDoc(doc(owner, 'companies', 'c_sup', 'documents', 'd1'), { name: 'bill.pdf', sha256: 'a'.repeat(64), size: 4000, sample: false }));
   await assertFails(updateDoc(doc(owner, 'companies', 'c_sup', 'documents', 'd1'), { sha256: 'b'.repeat(64) }));
   await assertFails(deleteDoc(doc(owner, 'companies', 'c_sup', 'documents', 'd1')));
 });
 
-test('team invite flow: owner creates, accountant cannot create, new user joins with exact role only', async () => {
+test('team invite flow: owner creates, accountant cannot create, cannot tamper role on redeem, new user joins with exact role only', async () => {
   const owner = verified('u_owner', 'o@s.in');
   const acc = verified('u_acc', 'a@s.in');
   const joiner = verified('u_join', 'j@s.in');
   await assertSucceeds(setDoc(doc(owner, 'invites', 'TEAM1234'), { id: 'TEAM1234', companyId: 'c_sup', type: 'team', role: 'accountant', used: false }));
+  await assertFails(setDoc(doc(owner, 'invites', 'weak'), { id: 'weak', companyId: 'c_sup', type: 'team', role: 'accountant', used: false }));
   await assertFails(setDoc(doc(acc, 'invites', 'TEAM9999'), { id: 'TEAM9999', companyId: 'c_sup', type: 'team', role: 'owner', used: false }));
+  // Cannot mutate invite role while redeeming
+  await assertFails(updateDoc(doc(joiner, 'invites', 'TEAM1234'), { used: true, role: 'owner' }));
   // Cannot self-escalate to owner using an accountant invite
   await assertFails(updateDoc(doc(joiner, 'companies', 'c_sup'), { 'members.u_join': 'owner', lastInviteCode: 'TEAM1234' }));
   // Cannot join using a buyer invite
   await assertFails(updateDoc(doc(joiner, 'companies', 'c_sup'), { 'members.u_join': 'accountant', lastInviteCode: 'ABCD1234' }));
   // Valid join with exact role succeeds
   await assertSucceeds(updateDoc(doc(joiner, 'companies', 'c_sup'), { 'members.u_join': 'accountant', lastInviteCode: 'TEAM1234' }));
+});
+
+test('benchmarks anonymous contribution validates allowed fields only', async () => {
+  const owner = verified('u_owner', 'o@s.in');
+  await assertSucceeds(setDoc(doc(owner, 'benchmarks', 'b1'), { id: 'b1', contribution: true, sector: 'auto_parts', cluster: 'Pune', sizeBand: '10-25 Cr', intensity: 0.3, fy: 2025 }));
+  await assertFails(setDoc(doc(owner, 'benchmarks', 'b2'), { id: 'b2', contribution: true, intensity: 0.3, extraEvil: 'spam' }));
 });
 
 test('admin reads all users and companies; buyer can unlink own supplier only', async () => {

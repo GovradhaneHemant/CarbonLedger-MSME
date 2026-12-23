@@ -1,5 +1,5 @@
 // One-time migration: copy Phase 1 IndexedDB records/documents/upgrades/passports into Firestore.
-import { LocalAdapter } from './localAdapter.js?v=20261220b';
+import { LocalAdapter } from './localAdapter.js?v=20261223';
 
 export async function migrateLocalToRemote(remote, targetCompanyId) {
   const local = new LocalAdapter();

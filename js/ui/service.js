@@ -1,10 +1,10 @@
 // Glue between repository data and the pure engine. Screens call this; it never touches storage directly.
-import { repo, loadFactorSets, loadAssumptions } from '../data/repository.js?v=20261220b';
-import { computeFootprint } from '../core/emissions.js?v=20261220b';
-import { buildContext, rankAll, evaluateSet } from '../core/upgrades.js?v=20261220b';
-import { loanScore } from '../core/loanScore.js?v=20261220b';
-import { fyOfDate } from '../core/units.js?v=20261220b';
-import { isStoredSessionExpired, readLastActive, startSessionTimestamp, clearSessionTimestamp, markExpiredNotice, stopSessionGuard } from './sessionGuard.js?v=20261220b';
+import { repo, loadFactorSets, loadAssumptions } from '../data/repository.js?v=20261223';
+import { computeFootprint } from '../core/emissions.js?v=20261223';
+import { buildContext, rankAll, evaluateSet } from '../core/upgrades.js?v=20261223';
+import { loanScore } from '../core/loanScore.js?v=20261223';
+import { fyOfDate } from '../core/units.js?v=20261223';
+import { isStoredSessionExpired, readLastActive, startSessionTimestamp, clearSessionTimestamp, markExpiredNotice, stopSessionGuard } from './sessionGuard.js?v=20261223';
 
 export const S = { user: null, company: null, fy: null, factors: null, assumptions: null };
 

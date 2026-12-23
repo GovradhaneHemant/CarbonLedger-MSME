@@ -1,10 +1,9 @@
 // Login / register / verify / forgot / onboarding screens.
-import { repo, isDev } from '../data/repository.js?v=20261220b';
-import { ACCOUNTS } from '../data/seed.js?v=20261220b';
-import { $, esc, toast, logoMark, withBtnLoad } from './dom.js?v=20261220b';
-import { t } from './i18n.js?v=20261220b';
-import { S, loadSession } from './service.js?v=20261220b';
-import { startSessionTimestamp, stopSessionGuard, clearSessionTimestamp, takeExpiredNotice } from './sessionGuard.js?v=20261220b';
+import { repo, isDev } from '../data/repository.js?v=20261223';
+import { $, esc, toast, logoMark, withBtnLoad } from './dom.js?v=20261223';
+import { t } from './i18n.js?v=20261223';
+import { S, loadSession } from './service.js?v=20261223';
+import { startSessionTimestamp, stopSessionGuard, clearSessionTimestamp, takeExpiredNotice } from './sessionGuard.js?v=20261223';
 
 export const STATES = ['Andhra Pradesh', 'Delhi', 'Gujarat', 'Haryana', 'Karnataka', 'Kerala', 'Madhya Pradesh', 'Maharashtra', 'Punjab', 'Rajasthan', 'Tamil Nadu', 'Telangana', 'Uttar Pradesh', 'West Bengal', 'Other'];
 export const DISCOMS = ['MSEDCL', 'BESCOM', 'TANGEDCO / TNPDCL', 'TPDDL', 'BSES Rajdhani', 'BSES Yamuna', 'UPPCL', 'PSPCL', 'DGVCL', 'MGVCL', 'PGVCL', 'UGVCL', 'Other'];
@@ -43,10 +42,16 @@ export function renderLogin(root, go) {
   </form>
   <div class="row between small"><a href="#/forgot">${t('auth.forgot', 'Forgot password?')}</a><a href="#/register">${t('auth.create', 'Create an account')}</a></div>
   <div class="privacy"><span>${t('privacy.short', 'Your bills are read inside this browser and never uploaded.')}</span></div>
-  ${dev ? `<details class="dev-panel" open><summary>${t('auth.quick', 'Quick login (local only)')}</summary><div class="stack" style="margin-top:.75rem">${ACCOUNTS.map((a, i) => `<button class="btn small" data-q="${i}">${esc(a.name)} — ${esc(a.role)}</button>`).join('')}</div></details>` : ''}`);
+  ${dev ? `<div id="dev-quick"></div>` : ''}`);
   const login = async (email, pw, btn) => { await withBtnLoad(btn, t('auth.signingin', 'Signing in…'), async () => { try { await repo.auth.signIn(email, pw); startSessionTimestamp(); await loadSession(); go(S.user.verified ? '#/home' : '#/verify'); } catch (e) { $('#msg', root).textContent = e.message; } }); };
   $('#f', root).addEventListener('submit', (e) => { e.preventDefault(); login($('#email', root).value, $('#password', root).value, e.submitter || $('button[type="submit"]', root)); });
-  root.querySelectorAll('[data-q]').forEach((b) => b.addEventListener('click', () => { const a = ACCOUNTS[b.dataset.q]; login(a.email, a.password, b); }));
+  if (dev) {
+    import('../data/seed.js?v=20261223').then(({ ACCOUNTS }) => {
+      const box = $('#dev-quick', root); if (!box) return;
+      box.innerHTML = `<details class="dev-panel" open><summary>${t('auth.quick', 'Quick login (local only)')}</summary><div class="stack" style="margin-top:.75rem">${ACCOUNTS.map((a, i) => `<button class="btn small" data-q="${i}">${esc(a.name)} — ${esc(a.role)}</button>`).join('')}</div></details>`;
+      box.querySelectorAll('[data-q]').forEach((b) => b.addEventListener('click', () => { const a = ACCOUNTS[b.dataset.q]; login(a.email, a.password, b); }));
+    }).catch(() => {});
+  }
 }
 
 export function renderRegister(root, go) {

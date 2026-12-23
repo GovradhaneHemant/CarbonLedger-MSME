@@ -31,7 +31,6 @@
         "papaparse": "^5.7.2",
         "pdfjs-dist": "^6.5.438",
         "qrcode-generator": "^2.0.4",
-        "serve": "^14.2.8",
         "tesseract.js": "^7.0.0",
         "tesseract.js-core": "^7.0.0",
         "xlsx": "^0.18.5"

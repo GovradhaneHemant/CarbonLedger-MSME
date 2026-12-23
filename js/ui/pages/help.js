@@ -1,4 +1,4 @@
-import { t } from '../i18n.js?v=20261220b';
+import { t } from '../i18n.js?v=20261223';
 export async function render(root) {
   const Q = [
     ['What are Scope 1, 2 and 3?', 'Scope 1 is fuel you burn yourself (diesel in a generator, gas in a furnace). Scope 2 is the electricity you buy from the grid. Scope 3 is everything else in your value chain — here, the materials you buy (steel, plastics, packaging…).'],

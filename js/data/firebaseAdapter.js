@@ -1,7 +1,7 @@
 // FirebaseAdapter (Phase 2): implements the exact same interface as LocalAdapter.
 // Uses ONLY Firebase Authentication (Email/Password) + Cloud Firestore (Spark plan).
 // Files/bytes are NEVER uploaded — only extracted numbers, metadata and SHA-256 hashes.
-import { FIREBASE_CONFIG, EMULATOR } from '../firebase-config.js?v=20261220b';
+import { FIREBASE_CONFIG, EMULATOR } from '../firebase-config.js?v=20261223';
 
 const SDK = '11.10.0';
 const BASE = `https://www.gstatic.com/firebasejs/${SDK}/`;
@@ -87,10 +87,11 @@ export class FirebaseAdapter {
         try { await authMod.setPersistence(this._auth, authMod.browserLocalPersistence); } catch {}
       }
 
-      const emuParam = new URLSearchParams(location.search).get('emulator');
-      if (emuParam === '1') sessionStorage.setItem('cl_emulator', '1');
-      if (emuParam === '0') sessionStorage.removeItem('cl_emulator');
-      const useEmu = EMULATOR.enabled || emuParam === '1' || sessionStorage.getItem('cl_emulator') === '1';
+      const isLocalHost = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+      const emuParam = isLocalHost ? new URLSearchParams(location.search).get('emulator') : null;
+      if (isLocalHost && emuParam === '1') sessionStorage.setItem('cl_emulator', '1');
+      if (isLocalHost && emuParam === '0') sessionStorage.removeItem('cl_emulator');
+      const useEmu = isLocalHost && (EMULATOR.enabled || emuParam === '1' || sessionStorage.getItem('cl_emulator') === '1');
       if (useEmu) {
         this._db = fsMod.getFirestore(this._app);
         try { authMod.connectAuthEmulator(this._auth, EMULATOR.authUrl, { disableWarnings: true }); } catch {}
@@ -372,7 +373,7 @@ export class FirebaseAdapter {
           batch.set(this._doc('companies', meta.companyId, 'editLog', eid), {
             id: eid, companyId: meta.companyId, recordId: id, kind: meta.kind,
             field: k, oldValue: cur[k] ?? null, newValue: patch[k] ?? null,
-            by: by || 'unknown', at: now(), reason: reason || '',
+            by: (this._auth.currentUser && this._auth.currentUser.email) || by || 'unknown', at: now(), reason: reason || '',
           });
         }
       }
@@ -405,7 +406,7 @@ export class FirebaseAdapter {
     add: async (e) => {
       await this.init();
       const id = e.id || uid();
-      const rec = clean({ id, at: now(), ...e });
+      const rec = clean({ id, at: now(), ...e, by: (this._auth.currentUser && this._auth.currentUser.email) || e.by || '' });
       await this._fs.setDoc(this._doc('companies', e.companyId, 'editLog', id), rec);
       return rec;
     },
@@ -592,7 +593,7 @@ export class FirebaseAdapter {
       if (inv.used) throw new Error('Invite code was already used.');
       const batch = this._fs.writeBatch(this._db);
       batch.update(ref, { used: true });
-      const link = { id: inv.companyId, buyerId: buyerCompanyId, supplierId: inv.companyId, linkedAt: now() };
+      const link = { id: inv.companyId, buyerId: buyerCompanyId, supplierId: inv.companyId, inviteCode: cleanCode, linkedAt: now() };
       batch.set(this._doc('buyers', buyerCompanyId, 'suppliers', inv.companyId), link);
       await batch.commit();
       return link;
