@@ -1,7 +1,7 @@
 // FirebaseAdapter (Phase 2): implements the exact same interface as LocalAdapter.
 // Uses ONLY Firebase Authentication (Email/Password) + Cloud Firestore (Spark plan).
 // Files/bytes are NEVER uploaded — only extracted numbers, metadata and SHA-256 hashes.
-import { FIREBASE_CONFIG, EMULATOR } from '../firebase-config.js?v=20261223';
+import { FIREBASE_CONFIG, EMULATOR, APP_CHECK_SITE_KEY } from '../firebase-config.js?v=20261223b';
 
 const SDK = '11.10.0';
 const BASE = `https://www.gstatic.com/firebasejs/${SDK}/`;
@@ -92,6 +92,17 @@ export class FirebaseAdapter {
       if (isLocalHost && emuParam === '1') sessionStorage.setItem('cl_emulator', '1');
       if (isLocalHost && emuParam === '0') sessionStorage.removeItem('cl_emulator');
       const useEmu = isLocalHost && (EMULATOR.enabled || emuParam === '1' || sessionStorage.getItem('cl_emulator') === '1');
+      if (!useEmu && !isLocalHost && APP_CHECK_SITE_KEY) {
+        try {
+          const acMod = await import(BASE + 'firebase-app-check.js');
+          acMod.initializeAppCheck(this._app, {
+            provider: new acMod.ReCaptchaV3Provider(APP_CHECK_SITE_KEY),
+            isTokenAutoRefreshEnabled: true,
+          });
+        } catch (e) {
+          console.warn('App Check init skipped:', e && e.message ? e.message : e);
+        }
+      }
       if (useEmu) {
         this._db = fsMod.getFirestore(this._app);
         try { authMod.connectAuthEmulator(this._auth, EMULATOR.authUrl, { disableWarnings: true }); } catch {}

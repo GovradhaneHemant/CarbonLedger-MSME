@@ -71,7 +71,7 @@ export async function loadChart() { await loadScript('chart.umd.min.js'); return
 export async function loadPdfLibs() { await loadScript('jspdf.umd.min.js'); await loadScript('jspdf.plugin.autotable.min.js'); return window.jspdf; }
 export async function loadQr() { await loadScript('qrcode.js'); return window.qrcode; }
 export async function loadZip() { await loadScript('jszip.min.js'); return window.JSZip; }
-export async function loadCsvLibs() { await loadScript('papaparse.min.js'); await loadScript('xlsx.full.min.js'); return { Papa: window.Papa, XLSX: window.XLSX }; }
+export async function loadCsvLibs() { await loadScript('papaparse.min.js'); await loadScript('xlsx.full.min.js?v=0.20.3'); return { Papa: window.Papa, XLSX: window.XLSX }; }
 
 export async function sha256(buf) {
   const d = await crypto.subtle.digest('SHA-256', buf);

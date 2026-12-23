@@ -3,7 +3,7 @@
 // Offline demo mode remains available with ?backend=local.
 import { LocalAdapter } from './localAdapter.js?v=20261223';
 import { FirebaseAdapter } from './firebaseAdapter.js?v=20261223';
-import { isFirebaseConfigured } from '../firebase-config.js?v=20261223';
+import { isFirebaseConfigured } from '../firebase-config.js?v=20261223b';
 
 export const CONFIG = { BACKEND: isFirebaseConfigured() ? 'firebase' : 'local' }; // 'local' | 'firebase'
 
