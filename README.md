@@ -14,6 +14,20 @@ Two outcomes in under 60 seconds:
 
 ---
 
+## Demo Videos (Full HD 1080p)
+
+[![CarbonLedger MSME — Premium 6-Minute Animated Product Demo](docs/demo-preview.jpg)](https://github.com/GovradhaneHemant/CarbonLedger-MSME/releases/tag/v1.0.0)
+
+Hosted on [GitHub Releases (`v1.0.0`)](https://github.com/GovradhaneHemant/CarbonLedger-MSME/releases/tag/v1.0.0) so cloning the repo stays fast:
+
+| Video | Duration | Size | Download |
+|---|---|---|---|
+| **Premium 6-Minute Animated Demo** *(motion graphics + full app walkthrough)* | **6:04** | 105.6 MB | [MP4](https://github.com/GovradhaneHemant/CarbonLedger-MSME/releases/download/v1.0.0/CarbonLedger_MSME_Premium_6min_1080p.mp4) · [SRT](https://github.com/GovradhaneHemant/CarbonLedger-MSME/releases/download/v1.0.0/CarbonLedger_MSME_Premium_6min.srt) |
+| **Quick Overview** *(fast pitch summary)* | **1:43** | 10.4 MB | [MP4](https://github.com/GovradhaneHemant/CarbonLedger-MSME/releases/download/v1.0.0/CarbonLedger_MSME_Quick_Overview_1080p.mp4) · [SRT](https://github.com/GovradhaneHemant/CarbonLedger-MSME/releases/download/v1.0.0/CarbonLedger_MSME_Quick_Overview.srt) |
+| **Complete Walkthrough** *(detailed step-by-step)* | **14:13** | 77.4 MB | [MP4](https://github.com/GovradhaneHemant/CarbonLedger-MSME/releases/download/v1.0.0/CarbonLedger_MSME_Complete_Demo_1080p.mp4) · [SRT](https://github.com/GovradhaneHemant/CarbonLedger-MSME/releases/download/v1.0.0/CarbonLedger_MSME_Complete_Demo.srt) |
+
+---
+
 ## Live Accounts (All 4 Roles)
 
 Open **https://carbonledger.web.app/app/#/login** and sign in with any of these pre-verified accounts:
